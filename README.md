@@ -2,7 +2,7 @@
 
 Review the instructions different coding tools will find in the same repository. Context Clash puts each pair of files side by side, numbers the source lines, and highlights two explicit patterns: a command one file requires and another forbids, or competing package-manager requirements. The report includes pairs with zero matches so a maintainer can read the instructions in context.
 
-[Read the SAC 2027 paper](https://arxiv.org/abs/2612.00485) · [Browse the benchmark](https://huggingface.co/datasets/aditiPatodiya/context-clash-instruction-conflicts) · [Download the replication package](https://doi.org/10.5281/zenodo.24599998) · [Cite the paper or software](#citation)
+[Read the SAC 2027 paper](https://arxiv.org/abs/2612.00485) · [Browse the benchmark](https://huggingface.co/datasets/aditiPatodiya/context-clash-instruction-conflicts) · [Score a detector](#evaluate-another-detector) · [Download the replication package](https://doi.org/10.5281/zenodo.24599998) · [Cite the paper or software](#citation)
 
 ## Review a repository
 
@@ -44,14 +44,19 @@ python3 -m benchmarks.evaluate_dev \
 
 ## Evaluate another detector
 
-The benchmark has 241 human-labeled pairs from 128 repositories. Use the 92 development pairs to choose a method and threshold. The 149 test pairs come from 77 other repositories. The frozen benchmark and scorer live in the Zenodo release. After following its setup instructions, write a CSV with one `pair_id,score` row per test pair, and run the following **in the replication package**:
+**Try the published NLI predictions first.** Download and unzip the [versioned replication package](https://zenodo.org/records/24599998/files/context-clash-replication.zip?download=1). Save the [example predictions CSV](https://github.com/aditi-p31/context-clash/raw/refs/heads/main/examples/benchmark/nli_predictions.csv) beside its `pyproject.toml`. From that directory, with Python 3.11+ and uv, run:
 
 ```sh
+uv sync --frozen --extra analysis
 uv run --no-sync python scripts/score_predictions.py \
-  --predictions my_predictions.csv --output reproduced/my_metrics.json
+  --predictions nli_predictions.csv --output nli_metrics.json
 ```
 
-The scorer reports AUROC, average precision and the yield from reviewing the top 37 pairs, with repository-clustered intervals. Include a `predicted` column or a previously chosen `--threshold` for alert-level metrics. The paper’s exploratory 13-of-23 result applies to the frozen NLI ranking. [Benchmark and scorer](https://doi.org/10.5281/zenodo.24599998)
+The example should give AUROC **0.736** and average precision **0.275**. In the paper’s exploratory ranking analysis, the top 37 pairs contain **13 of 23** held-out conflicts. The frozen binary decisions flag seven pairs, of which one is a conflict. The scorer reads saved predictions and archived labels locally, so you can reproduce these results without downloading the original instruction files or rerunning paid extraction.
+
+**Score your own detector.** The package’s “Score your detector” instructions reconstruct the original files from the frozen upstream archive. Choose the method and any alert threshold on the 92 development pairs. Score the 149 test pairs from 77 other repositories, then supply a CSV with one `pair_id,score` row per test pair. Higher scores indicate stronger evidence of conflict. To score binary alerts, also supply your own `predicted` column or pass a development-set cutoff with `--threshold`. Run the command above with your input and output filenames.
+
+**Example data credit.** The CSV reproduces Aditi Patodiya’s held-out NLI rows from `rq2_file_pair_predictions.csv`. It retains the pair IDs, renames `conflict_probability` to `score` and `predicted_conflict` to `predicted`, and omits the other columns, including the labels. The example data are licensed under CC BY 4.0. [Benchmark DOI](https://doi.org/10.5281/zenodo.24599998) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## Citation
 
