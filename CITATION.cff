@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "For the study findings, cite the SAC paper below. For the benchmark labels, splits, or scores, also cite the Zenodo dataset."
+title: "Context Clash review tool"
+version: "0.1.0"
+date-released: "2026-12-04"
+type: software
+authors:
+  - family-names: Patodiya
+    given-names: Aditi
+    orcid: "https://orcid.org/0009-0002-3162-4863"
+license: MIT
+repository-code: "https://github.com/aditi-p31/context-clash"
+preferred-citation:
+  type: conference-paper
+  title: "Context Clash: Prevalence and Limits of Lightweight Detectors for Cross-Tool Coding-Agent Instruction Conflicts"
+  authors:
+    - family-names: Patodiya
+      given-names: Aditi
+      orcid: "https://orcid.org/0009-0002-3162-4863"
+  conference:
+    name: "42nd ACM/SIGAPP Symposium on Applied Computing (SAC 2027)"
+  collection-title: "Proceedings of the 42nd ACM/SIGAPP Symposium on Applied Computing"
+  status: in-press
+  year: 2027
+  doi: "10.1145/3863959.3873216"
+  url: "https://arxiv.org/abs/2612.00485"
+references:
+  - type: data
+    authors:
+      - family-names: Patodiya
+        given-names: Aditi
+    title: "Context Clash: Benchmark Data and Analysis Code for Cross-Tool Coding-Agent Instruction Conflicts"
+    year: 2026
+    doi: "10.5281/zenodo.24599998"
