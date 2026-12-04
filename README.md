@@ -6,7 +6,7 @@ Review the instructions different coding tools will find in the same repository.
 
 ## Review a repository
 
-Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/releases/download/v0.1.0/context-clash-review.pyz) and run it with Python 3.8 or later. It runs offline and uses the Python standard library.
+Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/heads/main/downloads/v0.1.0/context-clash-review.pyz) and run it with Python 3.8 or later. It runs offline and uses the Python standard library.
 
 ```sh
 python3 context-clash-review.pyz /path/to/your/repo --html review.html
@@ -22,7 +22,7 @@ cd context-clash
 python3 context_clash_review.py examples/demo --html demo.html
 ```
 
-The example’s `AGENTS.md` directs the agent to run `python -m pytest`. Line 4 of its Copilot file forbids precisely that command. A second suggestion highlights pnpm versus Yarn on line 3 of both files. [Example inputs](examples/demo) · [Download the example report](https://github.com/aditi-p31/context-clash/releases/download/v0.1.0/context-clash-demo.html)
+The example’s `AGENTS.md` directs the agent to run `python -m pytest`. Line 4 of its Copilot file forbids precisely that command. A second suggestion highlights pnpm versus Yarn on line 3 of both files. [Example inputs](examples/demo) · [Download the example report](https://github.com/aditi-p31/context-clash/raw/refs/heads/main/downloads/v0.1.0/context-clash-demo.html)
 
 ### Files and output
 

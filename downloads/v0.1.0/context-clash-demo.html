@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Context Clash · File review</title><style>
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+body { margin: auto; max-width: 100rem; padding: 2rem 3vw 4rem; background: #faf9f6;
+       color: #242b2d; font: 1rem/1.55 system-ui, sans-serif; }
+h1, h2 { font-family: Georgia, serif; line-height: 1.2; }
+h1 { font-size: 2.2rem; margin-bottom: .4rem; }
+h2 { margin: 0 0 1rem; font-size: 1.45rem; overflow-wrap: anywhere; }
+h3 { font-size: 1rem; margin: 0; padding: .65rem .85rem; background: #edf3ef; }
+a { color: #185949; text-underline-offset: .15em; }
+nav ul { columns: 2; padding-left: 1.5rem; }
+nav li { break-inside: avoid; }
+section { border-top: 1px solid #bdc8c2; padding: 1.5rem 0; }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+article { background: white; border: 1px solid #cdd6d1; min-width: 0; }
+pre { margin: 0; padding: .85rem; tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere;
+      font: .86rem/1.6 ui-monospace, monospace; }
+mark { background: #ffedb5; color: #362b13; }
+:target { outline: 2px solid #477b67; outline-offset: 2px; }
+@media (max-width: 52rem) { .columns { grid-template-columns: 1fr; } nav ul { columns: 1; } }
+</style></head><body><main><h1>Cross-tool instruction review</h1><p>2 files · 1 file pairs · 2 rule matches</p><p>For each pair, check whether both instructions apply to the same task and whether a maintainer could follow both. Review the full files even when neither rule matches.</p><nav aria-label="File pairs"><ul><li><a href="#pair-1">AGENTS.md and .github/copilot-instructions.md</a></li></ul></nav><section id="pair-1"><h2>AGENTS.md and .github/copilot-instructions.md</h2><ul><li>The files specify different required package managers (pnpm and yarn). <a href="#p1-0-3">AGENTS.md:3</a> · <a href="#p1-1-3">.github/copilot-instructions.md:3</a></li><li>One file directs use of a command that the other forbids: python -m pytest <a href="#p1-0-4">AGENTS.md:4</a> · <a href="#p1-1-4">.github/copilot-instructions.md:4</a></li></ul><div class="columns"><article><h3>AGENTS.md</h3><pre>1  # Development
+2  
+<mark id="p1-0-3">3  Always use pnpm for dependencies.</mark>
+<mark id="p1-0-4">4  Run `python -m pytest`.</mark>
+</pre></article><article><h3>.github/copilot-instructions.md</h3><pre>1  # Development
+2  
+<mark id="p1-1-3">3  This project requires yarn.</mark>
+<mark id="p1-1-4">4  Never run `python -m pytest`.</mark>
+</pre></article></div></section></main></body></html>
