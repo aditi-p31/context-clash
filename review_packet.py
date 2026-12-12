@@ -1,34 +1,74 @@
-"""Write a self-contained local review of the instruction files selected by the scanner."""
+"""Render a self-contained, offline review. All document content is untrusted text."""
 
+import os
+from collections import defaultdict
 from html import escape
 from pathlib import Path
 
-
 STYLE = """
-* { box-sizing: border-box; }
-html { color-scheme: light; }
-body { margin: auto; max-width: 100rem; padding: 2rem 3vw 4rem; background: #faf9f6;
-       color: #242b2d; font: 1rem/1.55 system-ui, sans-serif; }
-h1, h2 { font-family: Georgia, serif; line-height: 1.2; }
-h1 { font-size: 2.2rem; margin-bottom: .4rem; }
-h2 { margin: 0 0 1rem; font-size: 1.45rem; overflow-wrap: anywhere; }
-h3 { font-size: 1rem; margin: 0; padding: .65rem .85rem; background: #edf3ef; }
-a { color: #185949; text-underline-offset: .15em; }
-nav ul { columns: 2; padding-left: 1.5rem; }
-nav li { break-inside: avoid; }
-section { border-top: 1px solid #bdc8c2; padding: 1.5rem 0; }
-.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
-article { background: white; border: 1px solid #cdd6d1; min-width: 0; }
-pre { margin: 0; padding: .85rem; tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere;
-      font: .86rem/1.6 ui-monospace, monospace; }
-mark { background: #ffedb5; color: #362b13; }
-:target { outline: 2px solid #477b67; outline-offset: 2px; }
-@media (max-width: 52rem) { .columns { grid-template-columns: 1fr; } nav ul { columns: 1; } }
+* {box-sizing:border-box}
+body {margin:0;background:#fafaf7;color:#172e32;font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+main {max-width:78rem;padding:0 3vw 4rem;margin:auto}
+header,.row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+header {padding:1rem 0;border-bottom:1px solid #d4ddd8}
+header b {font:bold 1.5rem Georgia,serif;letter-spacing:-.05rem}
+h1,h2,h3,p,dl,ul,pre {margin:0}
+h1 {font:normal clamp(2rem,4vw,3.25rem)/1.12 Georgia,serif;letter-spacing:-.04em;margin:1.9rem 0 .7rem}
+h2 {font:normal 1.62rem/1.25 Georgia,serif}
+h3 {font-size:1.04rem;line-height:1.45}
+p {max-width:80ch;margin-top:.5rem}
+a {color:#006558;text-underline-offset:.17em;text-decoration-thickness:1px}
+a:hover {text-decoration-thickness:2px}
+:focus-visible,:target {outline:3px solid #b95315;outline-offset:3px}
+[id] {scroll-margin-top:1.25rem}
+.tag,.muted,dt,footer {font-size:.87rem;color:#495f63}
+.tag {color:#006154;font-weight:700;letter-spacing:.045em;text-transform:uppercase;font-size:.75rem}
+.strong {color:#934018}
+.stats,.columns {display:grid;gap:.8rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.stats {grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#d4ddd8;margin:1.4rem 0}
+.stats,.box,.finding,article {border:1px solid #d4ddd8;border-radius:.7rem;overflow:hidden}
+.stats div {background:white;padding:.85rem 1rem;display:flex;flex-direction:column-reverse}
+.stats div:first-child {background:#e1f3ed}
+dd {margin:0;font-weight:600}
+.stats dd {font:normal 2rem Georgia,serif;color:#006154}
+.context {display:flex;gap:.5rem 2rem;flex-wrap:wrap;margin:.75rem 0}
+summary {cursor:pointer;font-weight:600;color:#00584e}
+.box {background:#fff;padding:.9rem 1rem;margin:.65rem 0}
+.warning {background:#fff6e8;border-color:#e4c9a6}
+.warning summary {color:#873a13}
+ul {padding-left:1.25rem;margin-top:.5rem}
+li {padding:.13rem 0}
+nav {margin:1.4rem 0}
+nav ul {padding:0;list-style:none}
+nav a {display:block;padding:.5rem 0}
+nav li+li {border-top:1px solid #e0e6e3}
+section {margin-top:2rem;padding-top:1.3rem;border-top:1px solid #bacbc4}
+.finding {background:#fff;padding:1.15rem;margin:.9rem 0}
+.finding h3 {margin:.35rem 0 .8rem}
+.evidence {border-left:3px solid #208173;padding:.4rem .8rem;background:#f4f8f6}
+.evidence a {font-weight:600;font-size:.88rem}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;font:.88rem/1.6 ui-monospace,monospace}
+.evidence pre {margin:.45rem 0}
+article {background:white}
+article h3 {background:#edf3ef;padding:.7rem 1rem;font-size:.93rem}
+article pre {padding:.95rem}
+mark {color:#362b13;background:#ffedb5}
+.sources {margin:.8rem 0}
+footer {padding-top:1.25rem;margin-top:2rem;border-top:1px solid #d4ddd8}
+@media(max-width:48rem) {
+  main {padding:0 1rem 2rem}
+  .stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .columns {grid-template-columns:1fr}
+  .finding,.box {padding:.8rem}
+  .stats div {padding:.7rem}
+  article pre {padding:.65rem}
+}
+@media print {body {background:white} main {max-width:none;padding:0} .finding {break-inside:avoid}}
 """
 
 
 def source_panel(stream, path, text, pane, highlighted):
-    stream.write(f"<article><h3>{escape(path)}</h3><pre>")
+    stream.write(f'<article id="{pane}"><h3>{escape(path)}</h3><pre>')
     lines = text.splitlines()
     width = len(str(len(lines)))
     for number, line in enumerate(lines, 1):
@@ -39,59 +79,171 @@ def source_panel(stream, path, text, pane, highlighted):
     stream.write("</pre></article>")
 
 
-def write_packet(output_path, documents, pairs, findings, *, skipped=()):
-    """Create a new report. All source text is displayed literally and stays local."""
+def overview(stream, documents, pairs, flagged, matches, skipped, context):
+    lookup = context and "Focus" in context
+    if lookup:
+        title = "Related instructions" if matches else "No close passages found"
+        guidance = ("Use these passages to check what else might need updating. "
+                    "Rank reflects similarity. A match can also mean the two guides agree.")
+    elif not pairs:
+        title = "No files compared"
+        guidance = ("Provide two readable instruction files to start a comparison."
+                    if len(documents) < 2 else
+                    "No pair met the selection criteria. Check the file list and any filters.")
+    elif not flagged:
+        title = "No rule matches"
+        guidance = "The scanner can miss conflicts. Check the instructions for the same task in both files."
+    else:
+        title = "Review the flagged instructions"
+        guidance = ("Check whether the instructions apply to the same task and whether both can be followed. "
+                    "A match is a lead for review. The scanner can miss conflicts in other passages.")
+    stream.write(f'<h1>{title}</h1><p>{guidance}</p><dl class="stats">')
+    for label, value in (("Matched pairs" if lookup else "Flagged pairs", flagged), ("Pairs compared", len(pairs)),
+                         ("Related lines" if lookup else "Rule matches", matches), ("Files read", len(documents))):
+        stream.write(f"<div><dt>{label}</dt><dd>{value}</dd></div>")
+    stream.write("</dl>")
+    if context:
+        stream.write('<dl class="context">')
+        for key, value in context.items():
+            stream.write(f"<div><dt>{escape(str(key))}</dt><dd>{escape(str(value))}</dd></div>")
+        stream.write("</dl>")
+    if skipped:
+        stream.write(f'<details class="box warning" open><summary>Files skipped ({len(skipped)})</summary><ul>')
+        for item in skipped:
+            stream.write(f"<li><b>{escape(item['path'])}</b> · {escape(item['reason'])}</li>")
+        stream.write("</ul></details>")
+    if documents:
+        stream.write(f'<details class="box"><summary>Files read ({len(documents)})</summary><ul>')
+        for path in documents:
+            stream.write(f"<li>{escape(path)}</li>")
+        stream.write("</ul></details>")
+    stream.write('<p class="muted">Check this local report for private information before sharing.</p>')
+
+
+def finding_card(stream, match, panes, excerpts):
+    strong = match.get("confidence") == "strong"
+    label = "Strong match" if strong else "Review scope"
+    if match.get("confidence") == "related":
+        label = "Related prose"
+    if match.get("confidence") == "semantic":
+        label = "Semantic suggestion"
+    if match.get("confidence") == "lookup":
+        label = "Line lookup"
+    tag = "tag strong" if strong else "tag"
+    stream.write(f'<div class="finding"><span class="{tag}">{label}</span>'
+                 f' <span class="muted">· {escape(match["rule"])}</span>'
+                 f'<h3>{escape(match["reason"])}</h3><div class="columns">')
+    for item in match["evidence"]:
+        path, number = item["path"], item["line"]
+        anchor = f"{panes[path]}-{number}"
+        stream.write(f'<div class="evidence"><a href="#{anchor}">{escape(path)}:{number}</a>')
+        if item.get("section"):
+            stream.write(f'<div class="muted">{escape(item["section"])}</div>')
+        stream.write(f'<pre>{escape(excerpts[path][number])}</pre></div>')
+    stream.write("</div>")
+    if match.get("check"):
+        stream.write(f'<p><b>Next check</b> · {escape(match["check"])}</p>')
+    stream.write("</div>")
+
+
+def write_packet(output_path, documents, pairs, findings, *, skipped=(), context=None):
+    """Create a new HTML file. Fragment links use generated IDs and verified line numbers."""
     output_path = Path(output_path)
     if output_path.suffix.lower() not in {".html", ".htm"}:
         raise ValueError("Choose a new .html or .htm file for the review report.")
-    by_pair = {}
-    for finding in findings:
-        paths = frozenset(item["path"] for item in finding["evidence"])
-        by_pair.setdefault(paths, []).append(finding)
-    with output_path.open("x", encoding="utf-8") as stream:
+
+    pairs = [tuple(pair) for pair in pairs]
+    by_pair = {frozenset(pair): [] for pair in pairs}
+    marked = defaultdict(set)
+    for match in findings:
+        paths = frozenset(item["path"] for item in match["evidence"])
+        if paths not in by_pair:
+            raise ValueError("Evidence must refer to a compared file pair.")
+        by_pair[paths].append(match)
+        for item in match["evidence"]:
+            number = item["line"]
+            if type(number) is not int or number < 1:
+                raise ValueError("Evidence needs a positive line number.")
+            marked[item["path"]].add(number)
+    # Quote the actual source line, including any Markdown or inline comment.
+    excerpts = {}
+    for path, numbers in marked.items():
+        lines = documents[path].splitlines()
+        if max(numbers) > len(lines):
+            raise ValueError("Evidence points outside the source file.")
+        excerpts[path] = {number: lines[number - 1] for number in numbers}
+
+    for matches in by_pair.values():
+        matches.sort(key=lambda m: m.get("confidence") != "strong")
+
+    def priority(pair):
+        matches = by_pair[frozenset(pair)]
+        if not matches:
+            return (4, 0)
+        if "rank" in matches[0]:
+            return (0, matches[0]["rank"])
+        tier = matches[0].get("confidence")
+        return ({"strong": 0, "semantic": 2, "related": 3}.get(tier, 1), -len(matches))
+
+    pairs.sort(key=priority)
+    flagged = sum(bool(matches) for matches in by_pair.values())
+    # On large projects, avoid copying every full instruction file into every pair.
+    shared = len(pairs) > 12 or sum(len(documents[p]) for pair in pairs for p in pair) > 512_000
+    # A filtered review may read extra files that never entered a comparison.
+    compared = {path for pair in pairs for path in pair}
+    sources = {path: f"file-{n}" for n, path in enumerate(documents, 1) if path in compared}
+    # The report embeds private guide text. Never create a world-readable
+    # file, even briefly, or follow an existing output link.
+    def private_output(name, flags):
+        return os.open(name, flags, 0o600)
+
+    with open(output_path, "x", encoding="utf-8", errors="backslashreplace", opener=private_output) as stream:
         stream.write('<!doctype html><html lang="en"><head><meta charset="utf-8">'
                      '<meta name="viewport" content="width=device-width, initial-scale=1">'
                      '<meta http-equiv="Content-Security-Policy" '
-                     'content="default-src \'none\'; style-src \'unsafe-inline\'">'
-                     f"<title>Context Clash · File review</title><style>{STYLE}</style></head>"
-                     "<body><main><h1>Cross-tool instruction review</h1>")
-        stream.write(f"<p>{len(documents)} files · {len(pairs)} file pairs · "
-                     f"{len(findings)} rule matches</p>")
-        if skipped:
-            stream.write("<p><strong>Files skipped</strong></p><ul>")
-            for item in skipped:
-                stream.write(f"<li>{escape(item['path'])} — {escape(item['reason'])}</li>")
-            stream.write("</ul>")
-        if not pairs:
-            stream.write("<p>A comparison needs readable instruction files for two supported tools.</p>")
-        else:
-            stream.write("<p>For each pair, check whether both instructions apply to the same "
-                         "task and whether a maintainer could follow both. Review the full files "
-                         "even when neither rule matches.</p><nav aria-label=\"File pairs\"><ul>")
-            for i, (a, b) in enumerate(pairs, 1):
-                stream.write(f'<li><a href="#pair-{i}">{escape(a)} and {escape(b)}</a></li>')
+                     'content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
+                     f"<title>Context Clash · Instruction review</title><style>{STYLE}</style></head>"
+                     '<body><main id="top"><header><b>Context Clash</b>'
+                     '<span class="tag">Local instruction review</span></header>')
+        overview(stream, documents, pairs, flagged, len(findings), skipped, context)
+        if flagged:
+            heading = "Related file pairs" if context and "Focus" in context else "Flagged file pairs"
+            stream.write(f'<nav aria-label="{heading}"><h2>Review queue</h2><ul>')
+            for i, (a, b) in enumerate(pairs[:flagged], 1):
+                count = len(by_pair[frozenset((a, b))])
+                label = "match" if count == 1 else "matches"
+                stream.write(f'<li class="row"><a href="#pair-{i}">{escape(a)} and {escape(b)}</a>'
+                             f'<span class="muted">{count} {label}</span></li>')
             stream.write("</ul></nav>")
-        for i, (a, b) in enumerate(pairs, 1):
-            pair = (a, b)
-            marks = {a: set(), b: set()}
-            stream.write(f'<section id="pair-{i}"><h2>{escape(a)} and {escape(b)}</h2>')
-            matches = by_pair.get(frozenset(pair), [])
+        for i, pair in enumerate(pairs, 1):
+            a, b = pair
+            matches = by_pair[frozenset(pair)]
+            title = f"{escape(a)} and {escape(b)}"
+            panes = sources if shared else {p: f"p{i}-{n}" for n, p in enumerate(pair)}
             if matches:
-                stream.write("<ul>")
-                for match in matches:
-                    stream.write(f"<li>{escape(match['reason'])} ")
-                    links = []
-                    for item in match["evidence"]:
-                        path, number = item["path"], item["line"]
-                        marks[path].add(number)
-                        anchor = f"p{i}-{pair.index(path)}-{number}"
-                        links.append(f'<a href="#{anchor}">{escape(path)}:{number}</a>')
-                    stream.write(" · ".join(links) + "</li>")
-                stream.write("</ul>")
+                stream.write(f'<section id="pair-{i}"><div class="row"><h2>{title}</h2>'
+                             '<a class="muted" href="#top">Back to summary ↑</a></div>')
             else:
-                stream.write("<p>No rule matches in this pair.</p>")
-            stream.write('<div class="columns">')
-            for pane, path in enumerate(pair):
-                source_panel(stream, path, documents[path], f"p{i}-{pane}", marks[path])
-            stream.write("</div></section>")
-        stream.write("</main></body></html>\n")
+                if i == flagged + 1:
+                    stream.write(f'<section><h2>Pairs without matches ({len(pairs) - flagged})</h2>')
+                note = "No top-ranked lines in this pair." if context and "Focus" in context else "No rule matches in this pair."
+                stream.write(f'<details class="box"><summary>{title}</summary><p>{note}</p>')
+            for match in matches:
+                finding_card(stream, match, panes, excerpts)
+            stream.write('<div class="columns sources">')
+            for path in pair:
+                if shared:
+                    stream.write(f'<a href="#{sources[path]}">Read {escape(path)}</a>')
+                else:
+                    numbers = {e["line"] for m in matches for e in m["evidence"] if e["path"] == path}
+                    source_panel(stream, path, documents[path], panes[path], numbers)
+            stream.write("</div></section>" if matches else "</div></details>")
+        if flagged < len(pairs):
+            stream.write("</section>")
+        if shared:
+            stream.write('<section><h2>Source files</h2>')
+            for path, pane in sources.items():
+                stream.write('<div class="row sources"><a href="#top">Back to summary ↑</a></div>')
+                source_panel(stream, path, documents[path], pane, marked[path])
+            stream.write("</section>")
+        stream.write('<footer><a href="#top">Back to summary ↑</a></footer></main></body></html>\n')

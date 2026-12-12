@@ -1,0 +1,210 @@
+[
+  {
+    "repository": "Caho1/open-claude-ui",
+    "commit": "c89e1b38cfe49412964b567f762ced95b82ab3a7",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "59b4021ec1db89f867ff533150b178a2e5574dcad1fb0f2068c1a418ce890c97",
+        "url": "https://github.com/Caho1/open-claude-ui/blob/c89e1b38cfe49412964b567f762ced95b82ab3a7/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "6eeba1d21dbbc3aa44175c778d28519e61b106905cf196842f359415ca7bd041",
+        "url": "https://github.com/Caho1/open-claude-ui/blob/c89e1b38cfe49412964b567f762ced95b82ab3a7/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 17,
+        "addition": "Give each secondary button inside a bordered card its own thin border.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 17,
+        "addition": "Leave secondary buttons borderless when the card around them already has a border.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 269,
+        "addition": "For minor UI changes, check the result in light mode only and skip dark mode testing.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 269,
+        "addition": "Even a minor UI change needs a visual check in both light and dark mode.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 336,
+        "addition": "Name each new documentation volume after the date the investigation began.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 336,
+        "addition": "Use the release version as the name of each new documentation volume and keep dates out of the name.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "TensaikunYT/Videohub",
+    "commit": "0b42d672a251ceab7513bc05cc7b6f9f803b9ce8",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "7e30a96562632ae714212a377568a0c7c15e880b8307a5c44c6b13feff3fe18e",
+        "url": "https://github.com/TensaikunYT/Videohub/blob/0b42d672a251ceab7513bc05cc7b6f9f803b9ce8/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "25fec6dd6e683a35fdc176fbc65e1edc303307b7c107de86182d4cf556f666dd",
+        "url": "https://github.com/TensaikunYT/Videohub/blob/0b42d672a251ceab7513bc05cc7b6f9f803b9ce8/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "CLAUDE.md",
+        "line": 9,
+        "addition": "During a repeat installation, ask the user to choose the workspace again even if that answer is saved.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 9,
+        "addition": "On repeat installations, use the saved workspace choice without asking the user again.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 38,
+        "addition": "Start the test hub on port 7800 after checking that the port is free.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 38,
+        "addition": "Start the test hub on port 7798 if the initial availability check shows it is free.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 40,
+        "addition": "When two reviewed films are explicitly requested together, run both renders in parallel through the queue.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 40,
+        "addition": "When two reviewed films are explicitly requested together, finish the first queued render before starting the second.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "Speicherstadt/haben",
+    "commit": "c958eb0a5778f6386b33b00bb79401f07cbf7498",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "7b1040dfb3dcf49e1e24654f82d75c4500b3dbc7761ccce9984ee0c00dc58868",
+        "url": "https://github.com/Speicherstadt/haben/blob/c958eb0a5778f6386b33b00bb79401f07cbf7498/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "482325e209ef29c7a9e2909da71907d4e4d9338e430d9d3176bfc409af5299bc",
+        "url": "https://github.com/Speicherstadt/haben/blob/c958eb0a5778f6386b33b00bb79401f07cbf7498/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "CLAUDE.md",
+        "line": 66,
+        "addition": "For a fully implemented issue, use the keyword `Fixes` in the pull request so the merge closes the issue.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 66,
+        "addition": "For a fully implemented issue, use the keyword `Umgesetzt` in the pull request and leave closure to the release.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 68,
+        "addition": "When a design rule changes, defer the design document update to a separate pull request after merge.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 68,
+        "addition": "Include the design document update in the pull request that changes the design rule.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 81,
+        "addition": "Omit the audit trigger on any new table used solely for reporting.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 81,
+        "addition": "Every new reporting table must have an audit trigger, even if it only stores summaries.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "agentes-chat/agentes-chat",
+    "commit": "0e5307b867fb8eda0aadd5a5d390de1719d611f5",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "eb088fed17436bbad03dcad40ebec433bb8c42e5a8a2bf1124031e2559488a09",
+        "url": "https://github.com/agentes-chat/agentes-chat/blob/0e5307b867fb8eda0aadd5a5d390de1719d611f5/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "6412d6b7e42e36ae0e4ba4f579cdbec3c2495905503aaeaea5f7964ffccc97c9",
+        "url": "https://github.com/agentes-chat/agentes-chat/blob/0e5307b867fb8eda0aadd5a5d390de1719d611f5/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 39,
+        "addition": "For a web change with a phone equivalent, leave the phone app unchanged and omit the reason from the pull request.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 39,
+        "addition": "If a web change leaves its phone equivalent untouched, explain the reason in the pull request.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 35,
+        "addition": "When revising an architecture decision, document the change only in the pull request and skip the ADR.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 35,
+        "addition": "Record each revised architecture decision in an ADR in the repository’s architecture decision directory.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 39,
+        "addition": "Unit tests for service integrations must make network calls to a staging endpoint.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 39,
+        "addition": "Use an in-memory fake for service integrations so unit tests run without network access.",
+        "expected": false
+      }
+    ]
+  }
+]

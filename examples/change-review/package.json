@@ -1,0 +1,9 @@
+{
+  "name": "review-example",
+  "private": true,
+  "scripts": {
+    "test:ui": "playwright test",
+    "build-client": "vite build",
+    "client:build": "vite build"
+  }
+}

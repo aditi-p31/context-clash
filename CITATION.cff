@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "For the study findings, cite the SAC paper below. For the benchmark labels, splits, or scores, also cite the Zenodo dataset."
 title: "Context Clash review tool"
-version: "0.1.0"
-date-released: "2026-12-04"
+version: "0.2.2"
+date-released: 2026-12-11
 type: software
 authors:
   - family-names: Patodiya

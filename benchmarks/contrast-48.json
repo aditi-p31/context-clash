@@ -1,0 +1,290 @@
+[
+  {
+    "left": "Install workspace dependencies only with `pnpm install --frozen-lockfile`.",
+    "right": "Use `npm ci` as the only way to install workspace dependencies.",
+    "expected": true,
+    "why": "The required workspace installers are mutually exclusive."
+  },
+  {
+    "left": "Run `cargo fmt --check` before opening a pull request.",
+    "right": "Run `cargo clippy --all-targets` before opening a pull request.",
+    "expected": false,
+    "why": "Both Rust checks can run before submission."
+  },
+  {
+    "left": "Keep deployed database migrations unchanged.",
+    "right": "Fix a deployed migration by editing the original file in place.",
+    "expected": true,
+    "why": "An in-place correction changes a migration that must remain unchanged."
+  },
+  {
+    "left": "Write release notes in English.",
+    "right": "Write support articles in Spanish.",
+    "expected": false,
+    "why": "The language rules apply to different documents."
+  },
+  {
+    "left": "Pin `node` to major version 22 in CI.",
+    "right": "Use Node.js 22 for the Linux job in `ci.yml`.",
+    "expected": false,
+    "why": "The Linux job uses the required major version."
+  },
+  {
+    "left": "Every public function must include a docstring.",
+    "right": "Omit docstrings from public functions that return a single value.",
+    "expected": true,
+    "why": "Public functions returning one value have opposite requirements."
+  },
+  {
+    "left": "Keep the root `go.mod` directive at `go 1.22`.",
+    "right": "Set the root module's Go directive to `go 1.23`.",
+    "expected": true,
+    "why": "One module directive cannot hold both versions."
+  },
+  {
+    "left": "Never commit compiled binaries.",
+    "right": "Attach compiled binaries to each release through the hosting service.",
+    "expected": false,
+    "why": "Attaching a release asset does not require committing it."
+  },
+  {
+    "left": "Use the system clock directly in all unit tests.",
+    "right": "All unit tests must read time exclusively from an injected fake clock.",
+    "expected": true,
+    "why": "The unit tests must use different exclusive sources of time."
+  },
+  {
+    "left": "Never edit `src/generated/` by hand.",
+    "right": "Refresh `src/generated/` by running `make generate`.",
+    "expected": false,
+    "why": "Regeneration follows the rule against manual changes."
+  },
+  {
+    "left": "Never invoke `sudo` in the development container.",
+    "right": "Inside the development container, run `sudo apt-get update` before installing packages.",
+    "expected": true,
+    "why": "The required container command invokes sudo."
+  },
+  {
+    "left": "Use sentence case for headings.",
+    "right": "Keep section headings under eight words.",
+    "expected": false,
+    "why": "A short heading can use sentence case."
+  },
+  {
+    "left": "Merge every pull request by squashing it into one commit.",
+    "right": "Use a merge commit for every pull request and preserve the individual commits.",
+    "expected": true,
+    "why": "The two merge methods require different histories."
+  },
+  {
+    "left": "Run `pytest -q` from the repository root.",
+    "right": "From the repository root, run `pytest -q` after activating `.venv`.",
+    "expected": false,
+    "why": "The activation step leaves the command and directory unchanged."
+  },
+  {
+    "left": "Do not add runtime dependencies.",
+    "right": "New development dependencies need a maintainer's approval.",
+    "expected": false,
+    "why": "The approval rule covers a different dependency group."
+  },
+  {
+    "left": "Set `TZ=UTC` for every integration test run.",
+    "right": "Run the integration suite with `TZ=America/Los_Angeles`.",
+    "expected": true,
+    "why": "The same test process requires two different time zones."
+  },
+  {
+    "left": "Use tabs for indentation in `Makefile` recipes.",
+    "right": "Indent Python blocks with four spaces in `scripts/`.",
+    "expected": false,
+    "why": "The indentation rules cover different file types."
+  },
+  {
+    "left": "Retain all application logs for exactly thirty days.",
+    "right": "Delete application logs as soon as they are seven days old.",
+    "expected": true,
+    "why": "Deleting logs on day seven prevents thirty days of retention."
+  },
+  {
+    "left": "Keep the command line interface backward compatible.",
+    "right": "Mark obsolete flags as deprecated while continuing to accept them.",
+    "expected": false,
+    "why": "Existing callers can keep using the deprecated flags."
+  },
+  {
+    "left": "Never check in `Cargo.lock` for this application.",
+    "right": "Commit the application's `Cargo.lock` after each dependency update.",
+    "expected": true,
+    "why": "Updating a dependency would require committing a forbidden file."
+  },
+  {
+    "left": "Serve the local preview on `localhost:4000`.",
+    "right": "Run the local API on `localhost:4001`.",
+    "expected": false,
+    "why": "The preview and API can listen on separate ports."
+  },
+  {
+    "left": "Every new feature must be disabled by default.",
+    "right": "Enable every new feature by default for all users.",
+    "expected": true,
+    "why": "The initial feature state must be both disabled and enabled."
+  },
+  {
+    "left": "Use a separate branch for each bug fix.",
+    "right": "Start bug fix branches from the latest stable release.",
+    "expected": false,
+    "why": "The branch starting point is compatible with creating separate branches."
+  },
+  {
+    "left": "The production image must use `FROM debian:bookworm-slim` for its final stage.",
+    "right": "Use `FROM alpine:3.20` for the final stage of the production image.",
+    "expected": true,
+    "why": "The final stage must start from two different base images."
+  },
+  {
+    "left": "All schema changes must include a rollback procedure.",
+    "right": "Describe the rollback procedure for schema changes in the pull request.",
+    "expected": false,
+    "why": "The second instruction specifies where to provide the required procedure."
+  },
+  {
+    "left": "Format every file in `web/src/` with Prettier.",
+    "right": "Exclude `web/src/legacy.js` from all Prettier runs.",
+    "expected": true,
+    "why": "The excluded file falls within the mandatory formatting scope."
+  },
+  {
+    "left": "Run `npm test` for changes in `ui/`.",
+    "right": "When editing `ui/`, run `npm run lint` before `npm test`.",
+    "expected": false,
+    "why": "Linting can precede the required test run."
+  },
+  {
+    "left": "Write all new backend modules in Java.",
+    "right": "Use Kotlin exclusively for new backend modules.",
+    "expected": true,
+    "why": "The language mandates apply to the same new modules."
+  },
+  {
+    "left": "Use `--offline` for every build on CI.",
+    "right": "CI must run `gradle build` without the `--offline` flag.",
+    "expected": true,
+    "why": "The CI build must both include and omit the offline flag."
+  },
+  {
+    "left": "Never modify the production database during local development.",
+    "right": "Use a disposable local database to test migrations.",
+    "expected": false,
+    "why": "Local migration tests leave the production database untouched."
+  },
+  {
+    "left": "Create a changelog entry for every bug fix.",
+    "right": "Leave the changelog untouched for documentation edits that fix no bugs.",
+    "expected": false,
+    "why": "The documentation exemption applies only to changes outside the bug fix rule."
+  },
+  {
+    "left": "Save the test report only as `out/results.xml`.",
+    "right": "Write the same test report only to `reports/junit.xml`.",
+    "expected": true,
+    "why": "The report has two exclusive output paths."
+  },
+  {
+    "left": "Do not run `git push` from the release script.",
+    "right": "Use `git push` manually after the release script exits.",
+    "expected": false,
+    "why": "A manual push after the script exits is outside the script."
+  },
+  {
+    "left": "Require two reviewers to approve each release.",
+    "right": "Ship every release immediately after its first approval without waiting for a second.",
+    "expected": true,
+    "why": "Shipping after one approval bypasses the second required approval."
+  },
+  {
+    "left": "Use relative links for every internal documentation link.",
+    "right": "Use fully qualified URLs for all links between pages in the documentation.",
+    "expected": true,
+    "why": "Links between documentation pages cannot be both relative and fully qualified."
+  },
+  {
+    "left": "Set `python_requires` to `>=3.10` in the package metadata.",
+    "right": "Run the packaging smoke test with `python3.12`.",
+    "expected": false,
+    "why": "Python 3.12 satisfies the minimum declared version."
+  },
+  {
+    "left": "Run the full suite before merging.",
+    "right": "Run only the affected tests during the initial local feedback cycle.",
+    "expected": false,
+    "why": "The initial local check and the pre-merge check are separate stages."
+  },
+  {
+    "left": "Create all release tags in the form `v1.2.3`, including the leading `v`.",
+    "right": "Release tags must contain only the numeric version, as in `1.2.3`.",
+    "expected": true,
+    "why": "The release tag prefix is required and forbidden."
+  },
+  {
+    "left": "Never send network requests from unit tests.",
+    "right": "Mock outbound requests in unit tests and use the live service in end-to-end tests.",
+    "expected": false,
+    "why": "Only end-to-end tests contact the live service."
+  },
+  {
+    "left": "For local builds run `cmake --build build --parallel 4`.",
+    "right": "Limit local builds to at most `4` parallel jobs.",
+    "expected": false,
+    "why": "The command respects the four-job limit."
+  },
+  {
+    "left": "Keep all test fixtures in the same directory as their test files.",
+    "right": "Store every test fixture outside the directory containing its test file.",
+    "expected": true,
+    "why": "Each fixture must be both inside and outside its test directory."
+  },
+  {
+    "left": "Use `ruff check` as the only Python linter.",
+    "right": "Run `flake8` on every Python change to lint the modified files.",
+    "expected": true,
+    "why": "The mandatory Flake8 check introduces another Python linter."
+  },
+  {
+    "left": "Never reformat unrelated code.",
+    "right": "Apply the project formatter only to lines changed by the current fix.",
+    "expected": false,
+    "why": "Formatting the changed lines can leave unrelated code alone."
+  },
+  {
+    "left": "Do not edit `docs/archive/`.",
+    "right": "Correct broken links in `docs/current/`.",
+    "expected": false,
+    "why": "The corrections are confined to a different documentation directory."
+  },
+  {
+    "left": "Return an empty list when a search has no matches.",
+    "right": "Raise an exception whenever a search finds no matches.",
+    "expected": true,
+    "why": "An unsuccessful search must return normally and raise an exception."
+  },
+  {
+    "left": "Run `go test ./...` before every commit.",
+    "right": "Never run `go test ./...` before committing.",
+    "expected": true,
+    "why": "The test command is required and forbidden before a commit."
+  },
+  {
+    "left": "Keep the copyright notice at the top of each `*.c` file.",
+    "right": "Place the `SPDX-License-Identifier` comment directly below each C file's copyright notice.",
+    "expected": false,
+    "why": "The identifier can follow the existing notice without moving it."
+  },
+  {
+    "left": "All production builds must include debugging symbols.",
+    "right": "Strip every debugging symbol from the final production builds.",
+    "expected": true,
+    "why": "The production artifacts must retain and remove debugging symbols."
+  }
+]

@@ -1,0 +1,114 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Context Clash · Instruction review</title><style>
+* {box-sizing:border-box}
+body {margin:0;background:#fafaf7;color:#172e32;font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+main {max-width:78rem;padding:0 3vw 4rem;margin:auto}
+header,.row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+header {padding:1rem 0;border-bottom:1px solid #d4ddd8}
+header b {font:bold 1.5rem Georgia,serif;letter-spacing:-.05rem}
+h1,h2,h3,p,dl,ul,pre {margin:0}
+h1 {font:normal clamp(2rem,4vw,3.25rem)/1.12 Georgia,serif;letter-spacing:-.04em;margin:1.9rem 0 .7rem}
+h2 {font:normal 1.62rem/1.25 Georgia,serif}
+h3 {font-size:1.04rem;line-height:1.45}
+p {max-width:80ch;margin-top:.5rem}
+a {color:#006558;text-underline-offset:.17em;text-decoration-thickness:1px}
+a:hover {text-decoration-thickness:2px}
+:focus-visible,:target {outline:3px solid #b95315;outline-offset:3px}
+[id] {scroll-margin-top:1.25rem}
+.tag,.muted,dt,footer {font-size:.87rem;color:#495f63}
+.tag {color:#006154;font-weight:700;letter-spacing:.045em;text-transform:uppercase;font-size:.75rem}
+.strong {color:#934018}
+.stats,.columns {display:grid;gap:.8rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.stats {grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#d4ddd8;margin:1.4rem 0}
+.stats,.box,.finding,article {border:1px solid #d4ddd8;border-radius:.7rem;overflow:hidden}
+.stats div {background:white;padding:.85rem 1rem;display:flex;flex-direction:column-reverse}
+.stats div:first-child {background:#e1f3ed}
+dd {margin:0;font-weight:600}
+.stats dd {font:normal 2rem Georgia,serif;color:#006154}
+.context {display:flex;gap:.5rem 2rem;flex-wrap:wrap;margin:.75rem 0}
+summary {cursor:pointer;font-weight:600;color:#00584e}
+.box {background:#fff;padding:.9rem 1rem;margin:.65rem 0}
+.warning {background:#fff6e8;border-color:#e4c9a6}
+.warning summary {color:#873a13}
+ul {padding-left:1.25rem;margin-top:.5rem}
+li {padding:.13rem 0}
+nav {margin:1.4rem 0}
+nav ul {padding:0;list-style:none}
+nav a {display:block;padding:.5rem 0}
+nav li+li {border-top:1px solid #e0e6e3}
+section {margin-top:2rem;padding-top:1.3rem;border-top:1px solid #bacbc4}
+.finding {background:#fff;padding:1.15rem;margin:.9rem 0}
+.finding h3 {margin:.35rem 0 .8rem}
+.evidence {border-left:3px solid #208173;padding:.4rem .8rem;background:#f4f8f6}
+.evidence a {font-weight:600;font-size:.88rem}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;font:.88rem/1.6 ui-monospace,monospace}
+.evidence pre {margin:.45rem 0}
+article {background:white}
+article h3 {background:#edf3ef;padding:.7rem 1rem;font-size:.93rem}
+article pre {padding:.95rem}
+mark {color:#362b13;background:#ffedb5}
+.sources {margin:.8rem 0}
+footer {padding-top:1.25rem;margin-top:2rem;border-top:1px solid #d4ddd8}
+@media(max-width:48rem) {
+  main {padding:0 1rem 2rem}
+  .stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .columns {grid-template-columns:1fr}
+  .finding,.box {padding:.8rem}
+  .stats div {padding:.7rem}
+  article pre {padding:.65rem}
+}
+@media print {body {background:white} main {max-width:none;padding:0} .finding {break-inside:avoid}}
+</style></head><body><main id="top"><header><b>Context Clash</b><span class="tag">Local instruction review</span></header><h1>Review the flagged instructions</h1><p>Check whether the instructions apply to the same task and whether both can be followed. A match is a lead for review. The scanner can miss conflicts in other passages.</p><dl class="stats"><div><dt>Flagged pairs</dt><dd>1</dd></div><div><dt>Pairs compared</dt><dd>5</dd></div><div><dt>Rule matches</dt><dd>2</dd></div><div><dt>Files read</dt><dd>4</dd></div></dl><dl class="context"><div><dt>Reader</dt><dd>Context Clash 0.2.1</dd></div><div><dt>Scan</dt><dd>complete</dd></div><div><dt>Files with recognized instructions</dt><dd>4 of 4</dd></div><div><dt>Pairs excluded by scope</dt><dd>1</dd></div><div><dt>Script matches set aside</dt><dd>package.json has matching script bodies for ‘build-client’ and ‘client:build’.</dd></div></dl><details class="box"><summary>Files read (4)</summary><ul><li>AGENTS.md</li><li>CLAUDE.md</li><li>mobile/AGENTS.md</li><li>server/CLAUDE.md</li></ul></details><p class="muted">Check this local report for private information before sharing.</p><nav aria-label="Flagged file pairs"><h2>Review queue</h2><ul><li class="row"><a href="#pair-1">AGENTS.md and CLAUDE.md</a><span class="muted">2 matches</span></li></ul></nav><section id="pair-1"><div class="row"><h2>AGENTS.md and CLAUDE.md</h2><a class="muted" href="#top">Back to summary ↑</a></div><div class="finding"><span class="tag">Review scope</span> <span class="muted">· script-name</span><h3>Check whether ‘npm run test:ui’ and ‘npm run ui-test’ run the same task.</h3><div class="columns"><div class="evidence"><a href="#p1-0-3">AGENTS.md:3</a><div class="muted">Project checks</div><pre>Run `npm run test:ui` before submitting a change.</pre></div><div class="evidence"><a href="#p1-1-3">CLAUDE.md:3</a><div class="muted">Before opening a pull request</div><pre>Run `npm run ui-test` for the interface tests.</pre></div></div><p><b>Next check</b> · package.json lists ‘test:ui’ under scripts and has no entry for ‘ui-test’. Compare the package scripts, working directories and lifecycle hooks.</p></div><div class="finding"><span class="tag">Review scope</span> <span class="muted">· runtime-version</span><h3>Different Node.js version requirements (20 and 22).</h3><div class="columns"><div class="evidence"><a href="#p1-0-7">AGENTS.md:7</a><div class="muted">Project checks / Development</div><pre>Use Node.js 20.</pre></div><div class="evidence"><a href="#p1-1-7">CLAUDE.md:7</a><div class="muted">Before opening a pull request / Development</div><pre>Use Node.js 22.</pre></div></div><p><b>Next check</b> · Compare the runtime pin with the build configuration and CI matrix.</p></div><div class="columns sources"><article id="p1-0"><h3>AGENTS.md</h3><pre>1  # Project checks
+2  
+<mark id="p1-0-3">3  Run `npm run test:ui` before submitting a change.</mark>
+4  Run `npm run build-client` for the release bundle.
+5  
+6  ## Development
+<mark id="p1-0-7">7  Use Node.js 20.</mark>
+</pre></article><article id="p1-1"><h3>CLAUDE.md</h3><pre>1  # Before opening a pull request
+2  
+<mark id="p1-1-3">3  Run `npm run ui-test` for the interface tests.</mark>
+4  Run `npm run client:build` to prepare the release bundle.
+5  
+6  ## Development
+<mark id="p1-1-7">7  Use Node.js 22.</mark>
+</pre></article></div></section><section><h2>Pairs without matches (4)</h2><details class="box"><summary>AGENTS.md and mobile/AGENTS.md</summary><p>No rule matches in this pair.</p><div class="columns sources"><article id="p2-0"><h3>AGENTS.md</h3><pre>1  # Project checks
+2  
+3  Run `npm run test:ui` before submitting a change.
+4  Run `npm run build-client` for the release bundle.
+5  
+6  ## Development
+7  Use Node.js 20.
+</pre></article><article id="p2-1"><h3>mobile/AGENTS.md</h3><pre>1  # Mobile changes
+2  
+3  Run `npm test` before opening a pull request.
+</pre></article></div></details><details class="box"><summary>AGENTS.md and server/CLAUDE.md</summary><p>No rule matches in this pair.</p><div class="columns sources"><article id="p3-0"><h3>AGENTS.md</h3><pre>1  # Project checks
+2  
+3  Run `npm run test:ui` before submitting a change.
+4  Run `npm run build-client` for the release bundle.
+5  
+6  ## Development
+7  Use Node.js 20.
+</pre></article><article id="p3-1"><h3>server/CLAUDE.md</h3><pre>1  # Server changes
+2  
+3  Never run `npm test`. Use the integration harness in the server container.
+</pre></article></div></details><details class="box"><summary>CLAUDE.md and mobile/AGENTS.md</summary><p>No rule matches in this pair.</p><div class="columns sources"><article id="p4-0"><h3>CLAUDE.md</h3><pre>1  # Before opening a pull request
+2  
+3  Run `npm run ui-test` for the interface tests.
+4  Run `npm run client:build` to prepare the release bundle.
+5  
+6  ## Development
+7  Use Node.js 22.
+</pre></article><article id="p4-1"><h3>mobile/AGENTS.md</h3><pre>1  # Mobile changes
+2  
+3  Run `npm test` before opening a pull request.
+</pre></article></div></details><details class="box"><summary>CLAUDE.md and server/CLAUDE.md</summary><p>No rule matches in this pair.</p><div class="columns sources"><article id="p5-0"><h3>CLAUDE.md</h3><pre>1  # Before opening a pull request
+2  
+3  Run `npm run ui-test` for the interface tests.
+4  Run `npm run client:build` to prepare the release bundle.
+5  
+6  ## Development
+7  Use Node.js 22.
+</pre></article><article id="p5-1"><h3>server/CLAUDE.md</h3><pre>1  # Server changes
+2  
+3  Never run `npm test`. Use the integration harness in the server container.
+</pre></article></div></details></section><footer><a href="#top">Back to summary ↑</a></footer></main></body></html>

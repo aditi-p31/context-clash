@@ -1,0 +1,162 @@
+[
+  {
+    "repository": "rjcuff/Woolly",
+    "commit": "5c0d9e3b8c475239cdc3434803c68560bae4fe96",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "abc5c0e3107bad873f3d5f1e3b4c5bc2d90e98f48f03da78bdb59f3464ea9575",
+        "url": "https://github.com/rjcuff/Woolly/blob/5c0d9e3b8c475239cdc3434803c68560bae4fe96/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "62068b63d62b8f61336c0ae1e681390a2cbdd40467bfc007130b420cd54c4d4a",
+        "url": "https://github.com/rjcuff/Woolly/blob/5c0d9e3b8c475239cdc3434803c68560bae4fe96/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 31,
+        "addition": "Add a new third-party Go dependency to handle the next command-line parser change.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 31,
+        "addition": "Handle the next parser change with the Go standard library and keep the dependency list unchanged.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 40,
+        "addition": "If command output changes, keep the existing demo recording and skip re-recording it.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 40,
+        "addition": "Refresh the recorded demo with `make demo` whenever you change a command’s printed output.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "HorizunGroup/horizun-civil3d-mcp",
+    "commit": "a43ebbe72e98b098eb0ab0e2380047893c89a3f3",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "ead7b0bf462742bfd786f1e9f9de98b51897596914471aa13ed98d0020fd8f22",
+        "url": "https://github.com/HorizunGroup/horizun-civil3d-mcp/blob/a43ebbe72e98b098eb0ab0e2380047893c89a3f3/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "80240db68aee76b69b40b016f79488f8a9e4ff738cc25f4262995ab25a9190ea",
+        "url": "https://github.com/HorizunGroup/horizun-civil3d-mcp/blob/a43ebbe72e98b098eb0ab0e2380047893c89a3f3/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 7,
+        "addition": "End the handoff with completed work only and leave out all next steps.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 7,
+        "addition": "Close each handoff with a brief note on the next step.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 27,
+        "addition": "Return zero for any unreadable numeric value and include the reason it could not be read.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 27,
+        "addition": "When a number cannot be read, return `null` along with a short explanation.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "oritromax/lyceum",
+    "commit": "55ae1df8d86d6e535b4a332e240bba091501397a",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "9857ec36bb00bddb05c52567d5eac5da9d9d9f28ef004acc8283b358418c23e4",
+        "url": "https://github.com/oritromax/lyceum/blob/55ae1df8d86d6e535b4a332e240bba091501397a/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "3db523ed1bb7f3eb9c1e918e035da32fbe2bd9614bdaff264e616cbaecf5175b",
+        "url": "https://github.com/oritromax/lyceum/blob/55ae1df8d86d6e535b4a332e240bba091501397a/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 58,
+        "addition": "Create a separate git worktree for every feature branch to keep concurrent tasks isolated.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 58,
+        "addition": "Use the existing checkout for feature branches without creating additional git worktrees.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 90,
+        "addition": "Whenever a unit changes phase, edit the status field in the plan frontmatter by hand.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 90,
+        "addition": "Leave the plan’s frontmatter status field to the CLI when a unit changes phase.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "superhero-tech/doroboty-ai",
+    "commit": "81682a81c186e9065ec8fab4d7bd368556fdfe6a",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "a4ef6bbbf29ef43aca86665ad0f1a84dc142faf6f13a08451db87aeb4e1fa770",
+        "url": "https://github.com/superhero-tech/doroboty-ai/blob/81682a81c186e9065ec8fab4d7bd368556fdfe6a/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "559bbfd308bb077617a627e5b1b85db76e4914c4671ec87149d44b487a4987cb",
+        "url": "https://github.com/superhero-tech/doroboty-ai/blob/81682a81c186e9065ec8fab4d7bd368556fdfe6a/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 16,
+        "addition": "For a two-line fix, skip recording intent and acceptance criteria in the task docs.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 16,
+        "addition": "Even a two-line fix needs a task note describing its purpose and acceptance criteria.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 36,
+        "addition": "Use Node.js 22 for all local development, including participant setup.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 36,
+        "addition": "Run local development and participant setup on Node.js 24.",
+        "expected": false
+      }
+    ]
+  }
+]

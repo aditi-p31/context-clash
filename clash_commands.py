@@ -1,0 +1,182 @@
+"""Parse command mentions as data. Never execute a command from an instruction file."""
+
+import re
+
+EXECUTABLE = re.compile(
+    r"^(?:npm|pnpm|yarn|bun|bunx|npx|pip|pip3|pipenv|python(?:3(?:\.\d+)?)?|"
+    r"uv|poetry|pdm|pytest|tox|ruff|mypy|black|make|gmake|just|task|bash|node|sh|"
+    r"git|go|cargo|gradle|mvn|composer|dotnet|docker|docker-compose|kubectl|"
+    r"eslint|prettier|deno|bundle|rake|swift|ruby|flutter|cmake|bazel|"
+    r"\./[\w./-]+)(?:\s|$)")
+MANAGER = re.compile(
+    r"(?i)\b(?:only use|use only|always use|must use|use exclusively|"
+    r"(?:this )?(?:repository|project|repo) (?:requires|uses only)|(?:we are )?using only)"
+    r"\s+(npm|yarn|pnpm|bun|pip|uv|poetry|pdm|pipenv)\b(?!\s+(?:run |install |add |test ))"
+    r"|\buse\s+(npm|yarn|pnpm|bun|pip|uv|poetry|pdm|pipenv)\s+(?:only|exclusively)\b"
+    r"|\bpackage manager\s*:\s*(npm|yarn|pnpm|bun|pip|uv|poetry|pdm|pipenv)\b"
+    r"|\b(npm|yarn|pnpm|bun|pip|uv|poetry|pdm|pipenv)-only (?:workspace|repo|project|package)\b")
+DIRECT = re.compile(
+    r"(?i)(?:^|[.!;:]\s+)(?:(?:you|agents?|developers?|contributors?)\s+)?"
+    r"(?:(never|do not|don['’]t|must not|avoid|always|must|should not|should)\s+)?"
+    r"(?:run|execute|use)\b(?:\s+the\s+command)?(?:\s+with)?(?:\s*:\s*|\s+)"
+    r"(?P<body>`[^`]+`|[^\s`;.!][^`;]*$)")
+NEGATIVE = {"never", "do not", "don't", "must not", "avoid", "should not"}
+MANAGERS_JS = {"npm", "pnpm", "yarn", "bun"}
+MANAGERS_PY = {"pip", "pip3", "poetry", "uv", "pdm", "pipenv"}
+ACTION = re.compile(r"(?i)\b(?:test|tests|lint|check|build|generate|format|deploy|install|"
+                    r"migrat\w*|start|run|use|execute|validate|verify|setup|command|launch|"
+    r"bootstrap|serve|compile|require\w*|push|publish|invoke|call|commit)\b")
+QUALIFIED = re.compile(r"(?i)\b(?:instead of|rather than|alternatively|or use|or run|"
+                       r"old command|no longer|if needed|when needed|only if|unless|"
+                       r"as an example|for example|e\.g\.|used to|previously)\b")
+
+
+def managers(text):
+    plain = text.replace("`", "")
+    if re.search(r"(?i)\b(?:if|unless|except|examples?|previously|instead of|or|not|never)\b", plain):
+        return
+    for match in MANAGER.finditer(plain):
+        tool = next(g for g in match.groups() if g).lower()
+        after = plain[match.end():].strip()
+        if after and not re.match(r"(?i)^(?:[.,;:!()\-]|(?:as (?:the |our )?package manager|"
+                                  r"for (?:all )?(?:package management|dependencies|packages|dependency installation)|"
+                                  r"to (?:install|manage) dependencies|in this (?:repository|project|repo))\b)", after):
+            continue
+        yield ("JavaScript" if tool in MANAGERS_JS else "Python"), tool
+
+
+def _commands(passage, text):
+    if passage.shell:
+        text = text.partition(" #")[0].strip()
+        if text.startswith("$ "):
+            text = text[2:]
+        if not text.startswith(("#", ">", "//")) and not QUALIFIED.search(passage.caption):
+            yield text, "example"
+        return
+    if re.match(r"(?i)^(?:if|unless|when|whenever|optionally|e\.g\.|you can)\b", text):
+        return
+    # In "Use A instead of B", B is not another suggested action.
+    replacement = re.search(r"(?i)\b(?:use|run|execute) `([^`]+)` (?:instead|in place) of `([^`]+)`", text)
+    if replacement:
+        if EXECUTABLE.match(replacement[2]) and not re.search(r"(?i)\b(?:not|never|unless|if|or)\b", text):
+            yield replacement[2], "replaced"
+        return
+    taken = set()
+    for match in DIRECT.finditer(text):
+        command = match["body"].strip()
+        if command.startswith("`"):
+            suffix = text[match.end():].lstrip()
+            if re.match(r"(?i)^(?:,?\s*(?:only )?(?:if|unless|when|except|or|while|after approval)\b"
+                        r"|as an example|in (?:the )?examples)", suffix):
+                taken.add(command[1:-1].strip())
+                continue
+            command = command[1:-1].strip()
+        else:
+            command = command.rstrip(".!")
+        if not EXECUTABLE.match(command):
+            continue
+        taken.add(command)
+        directive = (match[1] or "").lower().replace("’", "'")
+        if directive in NEGATIVE:
+            yield command, "forbid"
+        elif not QUALIFIED.search(text):
+            yield command, "example" if directive == "should" else "run"
+    # Inline snippets with a task label or a command table. Don't treat a
+    # casual mention as a prohibition or mine prose about deprecated options.
+    if re.search(r"(?i)\b(?:avoid|never|don't|not|optional|previously|instead|cannot|deprecated|"
+                 r"or|unless|if|fails?|failed|broken|removed|unsupported|when|might|may|could)\b", text):
+        return
+    for match in re.finditer(r"`([^`]+)`", text):
+        command = match[1].strip()
+        if command in taken or not EXECUTABLE.match(command):
+            continue
+        if (ACTION.search(text[:match.start()]) or
+                (match.start() == 0 and (ACTION.search(passage.section) or
+                                         text[match.end():].lstrip().startswith(("-", "–", "—")))) or
+                any(h in {"command", "commands"} for h in passage.table)):
+            yield command, "example"
+
+
+def _script(command):
+    runner, *args = command.split()
+    if runner not in MANAGERS_JS | {"make", "gmake", "task", "just"} or not args:
+        return None
+    if runner in MANAGERS_JS:
+        if args[0] in ("run", "run-script"):
+            args = args[1:]
+        if not args or args[0] in {"add", "install", "remove", "ci", "i", "exec", "dlx", "init", "link", "update"}:
+            return None
+    if len(args) > 5 or not all(re.fullmatch(r"[\w:.-]+", s) and not s.startswith("-") for s in args):
+        return None
+    return runner, " ".join(args)
+
+
+def script_key(cmd):
+    # Keep argument order intact. Only normalize a task namespace, never arbitrary shell arguments.
+    runner, task = cmd
+    if runner in MANAGERS_JS and " " not in task:
+        return ("js", task)
+    return runner, task
+
+
+def script_task(cmd):
+    """Candidate join key. Matching keys suggest checking the actual definitions."""
+    _, task = cmd
+    parts = re.split(r"[-:_ .]+", task.lower())
+    if len(parts) > 1 and parts[0] in {"e2e", "cypress", "playwright", "selenium"}:
+        return "browser " + " ".join(parts[1:])
+    # build:client and client-build have the same words. Don't reorder
+    # arguments to e.g. make db migrate up.
+    if (len(parts) > 1 and len(set(parts)) == len(parts) and " " not in task
+            and set(parts).intersection({"build", "test", "lint", "dev"})):
+        return " ".join(sorted(parts))
+    if len(parts) == 1 and parts[0] in {"prettier", "format", "fmt", "formatting"}:
+        return "format"
+    return task
+
+
+def commands(passage, text):
+    """Return (kind, task, value, cwd) records. Task aliases are always review-only."""
+    for raw, direction in _commands(passage, text):
+        cwd = passage.directory
+        if direction == "forbid" and "&&" in raw:
+            # The prohibition can concern the combination alone.
+            continue
+        for cmd in raw.split("&&"):
+            cmd = cmd.strip()
+            cd = re.fullmatch(r"cd\s+([\w./-]+)", cmd)
+            if cd:
+                cwd = cd[1]
+                continue
+            if not EXECUTABLE.match(cmd) or len(cmd) > 320:
+                continue
+            # Preserve quoting and case. Exact prohibitions must not turn
+            # into flags about substrings or commands with different arguments.
+            if direction == "replaced":
+                yield "replaced", cmd, "replaced", cwd
+                continue
+            if direction == "forbid" or not QUALIFIED.search(text):
+                yield ("mention" if direction == "example" else "command"), cmd, direction, cwd
+                if cmd in {"git push", "git commit"} and direction == "forbid":
+                    yield "git-action", cmd, "forbid", cwd
+                elif (direction != "forbid" and re.match(r"git (?:push|commit) \S", cmd)
+                      and not re.search(r"(?:^| )(?:-n|--dry-run|--help|--version)(?: |$)", cmd)):
+                    yield "git-action", " ".join(cmd.split()[:2]), "example", cwd
+            if direction == "forbid" or QUALIFIED.search(text):
+                continue
+            script = _script(cmd)
+            if script:
+                yield "script", script_task(script), cmd, cwd
+            install = re.fullmatch(r"(npm|pnpm|bun|yarn) (?:install|ci|i)(?: --[\w=-]+)*", cmd)
+            if install:
+                yield "install", "JavaScript", install[1], cwd
+            # A sync instruction without its input and an install with a named
+            # manifest warrant a check only when both identify the same folder.
+            if cmd == "uv pip sync" or re.fullmatch(r"uv pip install (?:-r|--requirement) [\w./-]+", cmd):
+                folder = cwd
+                if not folder:
+                    heading = re.search(r"(?:^| / )(?:\d+[.)] )?`([\w./-]+)`$", passage.section)
+                    if heading:
+                        folder = heading[1].strip("/")
+                if folder:
+                    yield "python-environment", folder, cmd, folder

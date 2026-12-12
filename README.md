@@ -1,49 +1,114 @@
 # Context Clash
 
-Two AI coding assistants can read different instructions for the same task. In a sample of 128 repositories, two people independently reviewed 241 file pairs. They found cases where one file forbids the exact command another recommends. The study estimates that roughly one in five eligible repositories has a conflict.
+**[Download v0.2.2](https://github.com/aditi-p31/context-clash/releases/download/v0.2.2/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.2.2) · [Evaluation](benchmarks/evaluation-v0.2.2.md)
 
-- **Evaluating a detector?** [Open the interactive scorecard](https://aditi-p31.github.io/context-clash/) to explore three published baselines or compare your predictions on 149 held-out pairs. Your CSV stays in your browser.
-- **Maintaining a repository?** [Review your own files](#review-a-repository) side by side. The local checker highlights two explicit patterns and shows the full text for review even when neither pattern matches.
+One guide says to run `npm run test:ui`. Another calls it `npm run ui-test`. Which command will actually work? Context Clash puts the two instructions side by side, links to the source lines and checks the local package scripts when it can.
 
-[Read the SAC 2027 paper](https://arxiv.org/abs/2612.00485) · [Browse the benchmark](https://huggingface.co/datasets/aditiPatodiya/context-clash-instruction-conflicts) · [Score a detector](#evaluate-another-detector) · [Download the replication package](https://doi.org/10.5281/zenodo.24599998) · [Cite the paper or software](#citation)
+- **Review a project** with the [offline checker](downloads/v0.2.2/context-clash-review.pyz) or [download an example report](downloads/v0.2.2/context-clash-demo.html).
+- **Editing a guide?** [Find related instructions across tools](#review-your-changes). Git identifies the lines you edited. Optional local models find other passages you may want to update.
+- **Evaluate a detector** with the [interactive scorecard](https://aditi-p31.github.io/context-clash/). Compare your predictions against three published baselines on 149 held-out file pairs. The CSV stays in your browser.
+
+In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independently reviewed 241 pairs of coding-agent instructions across 128 repositories. The study estimates that roughly one in five eligible repositories has a cross-tool conflict. These new rules were developed after the study.
+
+[Browse the benchmark](https://huggingface.co/datasets/aditiPatodiya/context-clash-instruction-conflicts) · [Download the replication package](https://doi.org/10.5281/zenodo.24599998) · [Cite the paper or software](#citation)
 
 ## Review a repository
 
-Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/heads/main/downloads/v0.1.0/context-clash-review.pyz) and run it with Python 3.8 or later. It runs offline and uses the Python standard library.
+Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/releases/download/v0.2.2/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
 
 ```sh
-python3 context-clash-review.pyz /path/to/your/repo --html review.html
+python3 context-clash-review.pyz /path/to/project --html review.html
 ```
 
-Open `review.html` in your browser. Pick a pair, follow either line link to the underlying text, and decide whether the instructions apply to the same task. Two different commands can both be correct when they target different platforms, directories or stages of a build. The HTML file contains the complete selected documents, so keep a report generated from private files local.
+Open `review.html`. Select a finding, read both source lines, then check whether the same person or tool must follow both instructions under the same conditions. A repository may require separate test commands for mobile and server code. If both commands apply to the same task, check whether they are aliases or whether one guide is stale.
 
-To try the supplied example from a source checkout:
+**Keep the output private.** A report includes full text from compared guides. Terminal output and JSON can include entire source lines, including inline comments. Discovery can include Git-ignored guides. HTML reports are created with owner-only permissions on POSIX systems. Use a new filename for each HTML export. Avoid uploading reports or printing them to public CI logs for private projects.
+
+### Look up a line or compare meaning
+
+Suppose one guide tells a developer to keep closed accounts for recovery. Another says to erase the account record on confirmation. [See the comparison](downloads/v0.2.2/semantic-review.html) or [open a line lookup](downloads/v0.2.2/line-lookup.html) from the [example project](examples/semantic).
+
+For a change to a specific rule, start with `--focus`. Select a guide relative to the project root and a one-based line number. You get up to three related lines from other guides, including rules that agree. These are places to check when editing. Lookup cannot fail a build on a match.
+
+For a wider review, omit `--focus`. The checker runs the rules and adds possible semantic conflicts. Always check the actor and conditions. A prohibition inside an automated script can coexist with permission to run the same command manually.
+
+**One-time setup** from this checkout on macOS or Linux with Python 3.12. This installs the optional libraries and downloads about 205 MB of model files. Setup verifies pinned SHA-256 hashes. Both review modes then work offline without an API key.
 
 ```sh
-git clone https://github.com/aditi-p31/context-clash.git
-cd context-clash
+python3.12 -m venv .venv-semantic
+.venv-semantic/bin/python -m pip install -r requirements-semantic.txt
+PY=.venv-semantic/bin/python
+APP=downloads/v0.2.2/context-clash-review.pyz
+MODELS="$HOME/.context-clash-models"
+"$PY" -I "$APP" --setup-semantic "$MODELS"
+```
+
+Try both commands in the same shell. For your own project, replace `examples/semantic` with the repository directory and choose the instruction to inspect.
+
+```sh
+"$PY" -I "$APP" examples/semantic --semantic "$MODELS" --focus AGENTS.md:4 --html lookup.html
+"$PY" -I "$APP" examples/semantic --semantic "$MODELS" --html semantic.html
+```
+
+### Review your changes
+
+After the [one-time setup](#look-up-a-line-or-compare-meaning), run this from the tool checkout. Point it at a trusted Git working tree with edits to an instruction file.
+
+```sh
+"$PY" -I "$APP" /path/to/project --semantic "$MODELS" --related-since HEAD --html related.html
+```
+
+For each added or replaced instruction, the report shows up to three passages in other guides with overlapping scope. Click a source line to read the surrounding context. A related passage can agree with the edit. Use this mode to decide which other files to revisit. For automatic alerts instead, use `--changed-since HEAD`.
+
+The lookup searches the first 24 eligible lines. It includes new, non-ignored guides and skips headings, blank lines and deleted text. A removed guide is reported as unavailable. The status identifies incomplete reviews. Both lookup modes are advisory and reject `--fail-on strong` and `--fail-on any`.
+
+### Try the rule examples
+
+From the source checkout, run either example.
+
+```sh
+python3 context_clash_review.py examples/change-review --html changes.html
 python3 context_clash_review.py examples/demo --html demo.html
 ```
 
-The example’s `AGENTS.md` directs the agent to run `python -m pytest`. Line 4 of its Copilot file forbids precisely that command. A second suggestion highlights pnpm versus Yarn on line 3 of both files. [Example inputs](examples/demo) · [Download the example report](https://github.com/aditi-p31/context-clash/raw/refs/heads/main/downloads/v0.1.0/context-clash-demo.html)
+In [change-review](examples/change-review), the two root guides disagree on the Node.js version. Only `test:ui` appears in `package.json`. Two differently named build scripts share a body, so the report sets them aside. Mobile and server guides have opposite test instructions, but their directories are siblings. The [smaller example](examples/demo) shows an explicit command prohibition and incompatible package manager requirements.
 
-### Files and output
+### Choose a review
 
-The reader uses one file per supported tool family: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, and `.cursorrules`. It also recognizes `.claude/CLAUDE.md` and `.gemini/GEMINI.md` when the corresponding root file is absent. Nested directory policies and modern Cursor `.mdc` files are outside this version’s scope.
+| Task | Command from the checkout |
+| --- | --- |
+| Check a trusted Git working tree against a local base | `python3 context_clash_review.py . --changed-since HEAD --html current.html` |
+| Compare two named guides without project discovery | `python3 context_clash_review.py --pair handbook.md onboarding.md` |
+| Get line references, skipped files and findings as JSON | `python3 context_clash_review.py . --format json` |
+| See more possible disagreements in ordinary prose | `python3 context_clash_review.py . --broad --html broad.html` |
+| Limit discovery to the original five root tool families | `python3 context_clash_review.py . --root-only` |
 
-The terminal output lists the pairs examined. Pass `--format json` for relative paths, exact line numbers, matched text and skipped files. An HTML export requires a new output filename. Review candidates leave the exit status at zero. An input or output error returns a nonzero status.
+`--changed-since` compares each changed guide against the current guides that may also apply. It includes tracked edits, additions and non-ignored untracked guides. For branch changes, use a local base commit or merge base in place of `HEAD`. Deletions appear as unavailable paths. A change to a package manifest alone does not trigger a guide comparison. Run a full scan after changing scripts. Both change modes invoke Git. Use them only in a checkout you trust. The changed path list is limited to 16 MiB and 250,000 entries. Line lookup allows 4 MiB of patch data per file, 16 MiB total and 16,384 changed lines before selecting instructions.
 
-## What the checker catches
+### What the checker reads
 
-The paper evaluated three research screeners. This companion adds two hand-written rules after the study. **On the public development set, these rules flagged 0 of 92 pairs, missing all 15 adjudicated conflicts.** There were zero false positives and 77 true negatives. Precision is undefined because there were no alerts. The synthetic example illustrates the rules’ behavior. The side-by-side view is available for every supported pair, including every miss. A clean scan provides no assurance that the files agree.
+Discovery covers nested `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.claude/CLAUDE.md`, `.gemini/GEMINI.md`, `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, `.cursor/rules/**/*.mdc` and `.claude/rules/**/*.md`. Parent and child guides can overlap even when written for the same tool. The scanner skips sibling trees, common dependency and build folders, unrelated hidden folders and symbolic links. Explicit `--pair` bypasses directory and file selector filtering and skips package lookup.
 
-To reproduce the development check, reconstruct the inputs using the instructions in the [archived replication package](https://doi.org/10.5281/zenodo.24599998). From this repository, supply the reconstructed manifest and archived gold file:
+The reader uses simple `globs`, `paths` and `applyTo` selectors, headings, Markdown tables, lists, shell blocks and some directory, platform and task qualifiers. Complex selectors remain uncertain. It cannot reproduce every client’s precedence, imports or exception handling. For JavaScript aliases it compares literal script definitions in a common package directory. Dynamic behavior and wrapper scripts still need inspection.
 
-```sh
-python3 -m benchmarks.evaluate_dev \
-  --manifest /path/to/replication/reproduced/inputs/development.csv \
-  --labels /path/to/replication/data/release/generated/labels/gold_pair_conflicts.csv
-```
+### Interpret the findings
+
+- **Strong** marks a direct pattern such as the same command being required and prohibited. Context can still make both instructions correct.
+- **Review** marks possible differences in tasks, runtime versions, package managers, framework choices, branches, file policies, naming or validation. The checker also compares import boundaries, file types, protected artifacts, writing languages, API success codes, final container images, locale catalogs and tenant filters. Follow the suggested check before changing a guide.
+- **Semantic** marks text selected by two local models. [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) retrieves passages about a similar task. [DeBERTa](https://huggingface.co/cross-encoder/nli-deberta-v3-small) checks for contradiction in both directions. JSON includes diagnostic scores. Neither score estimates the probability of a project conflict.
+- **Related** appears only with `--broad`. The checker adds at most one pair of related passages where the default rules found nothing. This can surface paraphrases and compatible instructions alike.
+
+The default exit status is `0` for a completed review, including one with findings. `--fail-on strong` returns `1` on strong matches, and `--fail-on any` returns `1` on any suggestion. Input errors, an incomplete scan, a failed export or a full scan with no comparable pair return `2`. A changed-file scan with no applicable comparisons can exit `0`. Inspect the status and the list of skipped inputs. Each tier identifies the kind of evidence behind the finding.
+
+The scanner reads up to 1 MiB per guide, 8 MiB of guide text overall, 128 guides, 250,000 directory entries and 2,000 findings. It accepts ordinary paragraphs up to 16,384 characters, with a 4,096-character limit for structured lines and individual words. A complete scan can still exclude quoted, conditional or oversized sentences. Source links preserve the original line number.
+
+The optional English-language models consider up to 512 passages per guide. Automatic mode scores up to six similar passage pairs and six additional pairs with a shared action and distinctive terms. It returns up to two semantic suggestions per file pair and processes at most 128 pairs with differing contents. Commands in shell blocks remain part of rule review. Split large workspaces into smaller reviews.
+
+### How well does it work?
+
+In 40 new simulated edits to eight public projects, lookup placed the intended counterpart in the top three for **19 of 20 conflicting edits** and **17 of 20 compatible edits**. Automatic review alerted on **3 of the 20 conflicts** and none of the compatible edits. A quiet scan can miss important differences.
+
+On the 92 development pairs used to build the rules, v0.2.2 flagged all 15 positive pairs and none of the 77 compatible ones. The cited lines cover all 21 recorded conflict occurrences, up from 16 in the previous build. These are development results. [See the tests, limitations and reproduction steps](benchmarks/evaluation-v0.2.2.md).
 
 ## Evaluate another detector
 
@@ -77,7 +142,7 @@ The example should give AUROC **0.736** and average precision **0.275**. In the 
 
 For findings about cross-tool conflicts, cite **Aditi Patodiya, “Context Clash: Prevalence and Limits of Lightweight Detectors for Cross-Tool Coding-Agent Instruction Conflicts,” accepted at ACM SAC 2027**. GitHub’s **Cite this repository** button offers the paper citation. [ACM DOI](https://doi.org/10.1145/3863959.3873216) · [Open preprint](https://arxiv.org/abs/2612.00485)
 
-If you use this checker, cite **Aditi Patodiya (2026), Context Clash review tool, v0.1.0** and link to the release. If you use the human labels, splits or frozen scores, cite the archived benchmark. The BibTeX file includes separate entries for all three. [Software release](https://github.com/aditi-p31/context-clash/releases/tag/v0.1.0) · [Dataset DOI](https://doi.org/10.5281/zenodo.24599998) · [Copy BibTeX](CITATIONS.bib)
+If you use this checker, cite **Aditi Patodiya (2026), Context Clash review tool** with the version or revision you ran. If you use the human labels, splits or frozen scores, cite the archived benchmark. The BibTeX file includes separate entries for all three. [Earlier v0.1.0 release](https://github.com/aditi-p31/context-clash/releases/tag/v0.1.0) · [Dataset DOI](https://doi.org/10.5281/zenodo.24599998) · [Copy BibTeX](CITATIONS.bib)
 
 Maintainers can [report a review outcome](https://github.com/aditi-p31/context-clash/issues/new?template=review-outcome.md) with a public example of a missed conflict, a legitimate difference, or a documentation change prompted by the comparison.
 

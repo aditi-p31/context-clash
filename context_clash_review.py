@@ -1,16 +1,28 @@
-"""Find explicit, cross-tool instruction disagreements for a maintainer to review."""
+"""Compare coding-agent instructions locally and show source lines worth reviewing."""
 
 import argparse
 import json
-import os
-import re
-import stat
 import sys
-from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
 
-# The same tool families and root-file preference used in Context Clash §3.3.
+from clash_compare import PackageEvidence, compare
+from clash_facts import parse_document
+from clash_inputs import (
+    MAX_BYTES,
+    _read,
+    _reason,
+    changed_paths,
+    is_policy_path,
+    load_pair,
+    load_project,
+)
+from clash_markdown import related_directories, scopes_overlap
+
+VERSION = "0.2.2"
+__all__ = ["MAX_BYTES", "VERSION", "discover_documents", "main", "review_pair", "scan_documents"]
+MAX_ALERTS = 2_000
+MAX_SEMANTIC_PAIRS = 128
 TOOL_PATHS = (
     ("AGENTS.md",),
     ("CLAUDE.md", ".claude/CLAUDE.md"),
@@ -18,225 +30,279 @@ TOOL_PATHS = (
     (".github/copilot-instructions.md",),
     (".cursorrules",),
 )
-FAMILY = {path: paths[0] for paths in TOOL_PATHS for path in paths}
-MAX_BYTES = 1024 * 1024
-MANAGERS = r"(?:npm|pnpm|yarn|bun)"
-EXECUTABLES = frozenset(
-    "bash bun cargo composer dotnet eslint go gradle make mvn node npm npx pnpm "
-    "poetry prettier pytest python python3 ruff sh tox uv yarn".split()
-)
-COMMAND = re.compile(
-    r"(?P<directive>(?:do not|don't|never|always|must(?: not)?)\s+)?"
-    r"(?:run|execute|use)(?:\s+the\s+command)?\s*:?\s*"
-    r"`(?P<command>[^`]+)`[.!]?$", re.IGNORECASE,
-)
-MANAGER = re.compile(
-    rf"(?:(?:this (?:repository|project) (?:requires|uses only)|(?:you )?must use|"
-    rf"always use|only use|use only)\s+`?(?P<required>{MANAGERS})`?"
-    rf"|use\s+`?(?P<exclusive>{MANAGERS})`?\s+(?:only|exclusively))"
-    r"(?:\s+(?:as (?:the|our) package manager|for (?:all )?(?:package management|dependencies)"
-    r"|to (?:install|manage) dependencies|in this (?:repository|project|repo)))?[.!]?$",
-    re.IGNORECASE,
-)
-FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
-HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
-PLATFORMS = {
-    "windows": "windows", "win32": "windows", "linux": "linux",
-    "macos": "macos", "osx": "macos", "darwin": "macos",
-}
-
-
-@dataclass(frozen=True)
-class Instruction:
-    kind: str
-    value: str
-    line: int
-    text: str
-    section: str
-    platforms: frozenset
-
-    def evidence(self, path):
-        return {"path": path, "line": self.line, "text": self.text, "section": self.section}
-
-    def shares_platform_with(self, other):
-        return not self.platforms or not other.platforms or bool(self.platforms & other.platforms)
-
-
-def instructions(text):
-    """Recognize complete directives in Markdown prose; leave examples in code blocks alone."""
-    fence = None
-    headings = []
-    section = ""
-    platforms = frozenset()
-    in_comment = False
-    for number, original in enumerate(text.splitlines(), 1):
-        if fence:
-            stripped = original.lstrip(" ")
-            marker = stripped.rstrip()
-            if (len(original) - len(stripped) < 4 and len(marker) >= len(fence)
-                    and not marker.strip(fence[0])):
-                fence = None
-            continue
-        if in_comment or "<!--" in original:
-            in_comment = original.rfind("-->") < original.rfind("<!--") or "-->" not in original
-            continue
-        marker = FENCE.match(original)
-        if marker:
-            fence = marker.group(1)
-            continue
-        if original.startswith(("    ", "\t")):
-            continue
-        heading = HEADING.match(original)
-        if heading:
-            level, title = len(heading[1]), heading[2]
-            headings = [(depth, label) for depth, label in headings if depth < level]
-            headings.append((level, title))
-            section = " / ".join(label for _, label in headings)
-            words = re.findall(r"\w+", section.lower())
-            platforms = frozenset(PLATFORMS[word] for word in words if word in PLATFORMS)
-            continue
-        line = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", original).strip()
-        match = COMMAND.fullmatch(line)
-        if match:
-            command = match["command"].strip()
-            if command.split(" ", 1)[0] in EXECUTABLES:
-                directive = (match["directive"] or "").strip().lower()
-                kind = "forbid" if directive in {"never", "do not", "don't", "must not"} else "require"
-                yield Instruction(kind, command, number, original, section, platforms)
-        match = MANAGER.fullmatch(line)
-        if match:
-            manager = match["required"] or match["exclusive"]
-            yield Instruction("manager", manager.lower(), number, original, section, platforms)
-
-
-def index_instructions(text):
-    # Each scope gets one representative line, even when the same directive repeats.
-    index = {}
-    for instruction in instructions(text):
-        key = (instruction.kind, instruction.value)
-        index.setdefault(key, {}).setdefault(instruction.platforms, instruction)
-    return index
-
-
-def review_pair(left_path, left_text, right_path, right_text):
-    """Return candidate dicts with two verbatim source lines, one per directive disagreement."""
-    if left_path not in FAMILY or right_path not in FAMILY:
-        raise ValueError("Pass recognized, repository-relative instruction paths.")
-    if FAMILY[left_path] == FAMILY[right_path] or left_text == right_text:
-        return []
-    left = index_instructions(left_text)
-    right = index_instructions(right_text)
-    results = []
-    manager_keys = [key for key in right if key[0] == "manager"]
-    for (kind, value), by_scope in left.items():
-        if kind == "manager":
-            targets = [key for key in manager_keys if key[1] != value]
-        else:
-            targets = [("forbid" if kind == "require" else "require", value)]
-        for target in targets:
-            other = right.get(target, {})
-            matches = ((a, b) for a in by_scope.values() for b in other.values()
-                       if a.shares_platform_with(b))
-            match = next(matches, None)
-            if match is None:
-                continue
-            a, b = match
-            if kind == "manager":
-                rule = "exclusive-package-manager"
-                reason = f"The files specify different required package managers ({a.value} and {b.value})."
-            else:
-                rule = "command-polarity"
-                reason = f"One file directs use of a command that the other forbids: {value}"
-            results.append({"rule": rule, "reason": reason,
-                            "evidence": [a.evidence(left_path), b.evidence(right_path)]})
-    return results
-
-
-def read_instruction(root, relative):
-    path = root / relative
-    if path.parent != root and path.parent.is_symlink():
-        raise ValueError("containing directory is a symbolic link")
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode):
-        raise ValueError("expected a regular file (symbolic links are skipped)")
-    if info.st_size > MAX_BYTES:
-        raise ValueError("file exceeds the 1 MiB limit")
-
-    def open_regular(name, flags):
-        return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-
-    with open(path, "rb", opener=open_regular) as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            raise ValueError("expected a regular file")
-        contents = stream.read(MAX_BYTES + 1)
-    if len(contents) > MAX_BYTES:
-        raise ValueError("file exceeds the 1 MiB limit")
-    return contents.decode("utf-8-sig")
+FAMILY = {p: paths[0] for paths in TOOL_PATHS for p in paths}
 
 
 def discover_documents(root):
-    """Read at most one recognized file per tool, preserving root-file priority."""
+    """Compatibility entry point for the five original root policy families."""
     if not root.is_dir():
         raise ValueError("repository path must be a directory")
-    documents = {}
-    skipped = []
+    documents, skipped = {}, []
     for alternatives in TOOL_PATHS:
         for relative in alternatives:
             try:
-                documents[relative] = read_instruction(root, relative)
+                documents[relative] = _read(root / relative)[0]
             except FileNotFoundError:
                 continue
             except (OSError, ValueError) as error:
-                skipped.append({"path": relative, "reason": str(error)})
+                skipped.append({"path": relative, "reason": _reason(error)})
             break
     return documents, skipped
 
 
-def scan_documents(documents, skipped):
-    results = []
-    pairs = list(combinations(documents, 2))
-    for a, b in pairs:
-        results.extend(review_pair(a, documents[a], b, documents[b]))
-    return {"files": list(documents), "pairs": [list(pair) for pair in pairs], "pairs_reviewed": len(pairs),
-            "candidates": results, "skipped": skipped}
+def semantic_reviewer(directory):
+    from clash_semantic import LocalModels, SemanticReviewer
+
+    return SemanticReviewer(LocalModels(Path(directory)))
+
+
+def review_pair(left_path, left_text, right_path, right_text, *, broad=False, semantic=None):
+    """The benchmark API compares two recognized, repository-relative source files."""
+    if not all(is_policy_path(p) for p in (left_path, right_path)):
+        raise ValueError("Pass recognized, repository-relative instruction paths.")
+    if (left_text == right_text or not related_directories(left_path, right_path)
+            or FAMILY.get(left_path, left_path) == FAMILY.get(right_path, right_path)):
+        return []
+    paths = (left_path, right_path)
+    left, right = parse_document(left_text, broad=broad), parse_document(right_text, broad=broad)
+    if not scopes_overlap(left.globs, right.globs, *paths):
+        return []
+    found = compare(paths, left, right)
+    if semantic is not None:
+        found.extend(semantic.review(paths, (left_text, right_text), found))
+    return found
+
+
+def scan_documents(documents, skipped, *, root=None, changes=None, revision=None, explicit=False,
+                   broad=False, semantic=None):
+    """Parse each file once. A change restricts pairs, not the set of available context."""
+    parsed = {path: parse_document(body, broad=broad) for path, body in documents.items()}
+    manifests = PackageEvidence(root) if root is not None else None
+    results, pairs, excluded, partial = [], [], 0, list(skipped)
+    scored, over_budget = 0, 0
+    prior = semantic.shortlisted if semantic is not None else 0
+    for name, doc in parsed.items():
+        if doc.long_lines:
+            partial.append({"path": name, "reason": f"unsupported long lines skipped: {doc.long_lines} "
+                            "(16,384 characters for prose, 4,096 for words and structured lines)"})
+        if doc.truncated:
+            partial.append({"path": name, "reason": "too many directives, review this file manually"})
+    for a, b in combinations(documents, 2):
+        if changes is not None and not changes.intersection((a, b)):
+            continue
+        left, right = parsed[a], parsed[b]
+        if not explicit and (not related_directories(a, b)
+                             or not scopes_overlap(left.globs, right.globs, a, b)):
+            excluded += 1
+            continue
+        if documents[a] != documents[b]:
+            findings = compare((a, b), left, right, manifests, explicit=explicit)
+            if semantic is not None:
+                if scored < MAX_SEMANTIC_PAIRS:
+                    findings.extend(semantic.review((a, b), (documents[a], documents[b]), findings))
+                    scored += 1
+                else:
+                    over_budget += 1
+            if len(results) + len(findings) > MAX_ALERTS:
+                partial.append({"path": ".", "reason": "too many matches, scan a smaller directory"})
+                break
+            results.extend(findings)
+        pairs.append([a, b])
+    if over_budget:
+        partial.append({"path": ".", "reason": f"semantic pair limit reached, {over_budget} pairs used rules only"})
+    if semantic is not None:
+        for path in sorted(semantic.truncated.intersection(documents)):
+            partial.append({"path": path, "reason": "semantic passage limit reached, review the entire guide"})
+    results.sort(key=lambda m: ("strong", "review", "semantic", "related").index(m["confidence"]))
+    state = "complete" if pairs else "no-comparable-pairs"
+    if changes is not None and not changes:
+        state = "no-policy-changes"
+    if partial:
+        state = "incomplete"
+    report = {
+        "version": VERSION, "status": state,
+        "files": list(documents), "pairs": pairs, "pairs_reviewed": len(pairs),
+        "excluded_by_scope": excluded, "candidates": results, "skipped": partial,
+        "matching_scripts": sorted(manifests.aliases) if manifests else [],
+        "broad": broad,
+        "files_with_signals": [p for p, info in parsed.items() if info.facts or info.path_policies or info.claims],
+    }
+    if changes is not None:
+        report.update(base_commit=revision, changed_policies=sorted(changes),
+                      absent_or_unreadable=sorted(changes.difference(documents)))
+    if semantic is not None:
+        report["semantic"] = {"pairs_scanned": scored, "passage_pairs_scored": semantic.shortlisted - prior,
+                              "rules_only_due_to_limit": over_budget,
+                              "suggestions": sum(m["confidence"] == "semantic" for m in results)}
+        report["files_with_signals"] = [p for p in documents if p in report["files_with_signals"]
+                                        or p in semantic.recognized]
+    return report
 
 
 def printable(text):
     return "".join(ch if ch.isprintable() else ascii(ch)[1:-1] for ch in text)
 
 
+def context_for(report):
+    if "queries" in report:
+        return {"Reader": "Context Clash " + VERSION, "Focus": report["focus"],
+                "Lookup": report["status"].replace("-", " "), "Base commit": report["base_commit"],
+                "Added or replaced lines": str(report["changed_line_count"]),
+                "Edited lines without matches": str(sum(q["matches"] == 0 for q in report["queries"]))}
+    if "focus" in report:
+        return {"Reader": "Context Clash " + VERSION, "Focus": report["focus"],
+                "Lookup": report["status"].replace("-", " "),
+                "Pairs excluded by scope": str(report["excluded_by_scope"])}
+    context = {"Reader": "Context Clash " + VERSION, "Scan": report["status"].replace("-", " "),
+               "Files with recognized instructions": f'{len(report["files_with_signals"])} of {len(report["files"])}',
+               "Pairs excluded by scope": str(report["excluded_by_scope"])}
+    if report["matching_scripts"]:
+        context["Script matches set aside"] = " ".join(report["matching_scripts"])
+    if report["broad"]:
+        context["Additional prose review"] = "Related passages can contain compatible instructions."
+    if "semantic" in report:
+        stats = report["semantic"]
+        context["Local semantic review"] = (
+            f'{stats["pairs_scanned"]} file pairs, {stats["passage_pairs_scored"]} passage comparisons, '
+            f'{stats["suggestions"]} suggestions. Verify scope and exceptions.')
+    unmatched = [p for p in report["files"] if p not in report["files_with_signals"]]
+    if unmatched:
+        context["No recognized instructions, check manually"] = ", ".join(unmatched)
+    if "base_commit" in report:
+        context["Change base"] = report["base_commit"]
+        context["Changed policies"] = ", ".join(report["changed_policies"]) or "None"
+        if report["absent_or_unreadable"]:
+            context["Removed or unavailable"] = ", ".join(report["absent_or_unreadable"])
+    return context
+
+
+def print_text(report):
+    if "focus" in report:
+        print(f"Related instructions for {printable(report['focus'])}. Similarity alone cannot establish a conflict.")
+        if "queries" in report:
+            print(f"Lookup: {report['status']}. Added or replaced lines: {report['changed_line_count']}.")
+            for query in report["queries"]:
+                if not query["matches"]:
+                    print(f"No close match for {printable(query['path'])}:{query['line']}")
+        print(f"Guides compared: {report['pairs_reviewed']}. Matches: {len(report['matches'])}.")
+        for item in report["matches"]:
+            if "queries" in report and item["rank"] == 1:
+                line = item["evidence"][0]
+                print(f"\n{printable(line['path'])}:{line['line']}  {printable(line['text'])}")
+            target = item["evidence"][1]
+            print(f"{item['rank']}. {printable(target['path'])}:{target['line']}  {printable(target['text'])}")
+        for entry in report["skipped"]:
+            print(f"Skipped {printable(entry['path'])}: {printable(entry['reason'])}", file=sys.stderr)
+        return
+    pairs = report["pairs_reviewed"]
+    label = "Cross-tool file pairs" if all(
+        a in FAMILY and b in FAMILY and FAMILY[a] != FAMILY[b] for a, b in report["pairs"]
+    ) and pairs else "Instruction file pairs"
+    print(f"{label} compared: {pairs}. Instruction files read: {len(report['files'])}.")
+    for key, value in context_for(report).items():
+        print(f"{key}: {printable(value)}")
+    if pairs <= 12:
+        for left, right in report["pairs"]:
+            print(f"  {printable(left)}  <->  {printable(right)}")
+    count = len(report["candidates"])
+    print(f"Review candidates: {count}. A scan cannot establish that the files agree.")
+    for item in report["candidates"]:
+        print(f"\n[{item['confidence']} / {item['rule']}] {printable(item['reason'])}")
+        for e in item["evidence"]:
+            print(f"  {printable(e['path'])}:{e['line']}  {printable(e['text'])}")
+        print(f"  Check: {printable(item['check'])}")
+    if not pairs and "base_commit" not in report:
+        print("Choose two readable files with overlapping scope, or use --pair.")
+    for entry in report["skipped"]:
+        print(f"Skipped {printable(entry['path'])}: {printable(entry['reason'])}", file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("repository", nargs="?", default=".", type=Path)
+    parser.add_argument("--version", action="version", version="Context Clash " + VERSION)
+    parser.add_argument("repository", nargs="?", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--pair", nargs=2, type=Path, metavar=("FILE_A", "FILE_B"),
+                      help="review two named UTF-8 documents without repository discovery")
+    mode.add_argument("--changed-since", metavar="REV", help="compare changed policy files with applicable current guides")
+    mode.add_argument("--root-only", action="store_true", help="scan the original five root tool families")
+    mode.add_argument("--focus", metavar="GUIDE:LINE",
+                      help="with --semantic, look up the three closest instructions in other guides")
+    mode.add_argument("--related-since", metavar="REV",
+                      help="with --semantic, look up related passages for added or edited instruction lines")
     parser.add_argument("--format", choices=("text", "json"), default="text")
-    parser.add_argument("--html", type=Path, metavar="FILE", help="create a new local HTML review packet")
+    extra = parser.add_mutually_exclusive_group()
+    extra.add_argument("--broad", action="store_true",
+                        help="also suggest related prose for pairs without a direct rule match")
+    extra.add_argument("--semantic", type=Path, metavar="DIR",
+                       help="use verified local models to compare related instructions offline")
+    extra.add_argument("--setup-semantic", type=Path, metavar="DIR",
+                       help="download and verify the optional models, without scanning any files")
+    parser.add_argument("--html", type=Path, metavar="FILE", help="create a new offline report containing source text")
+    parser.add_argument("--fail-on", choices=("never", "strong", "any"), default="never",
+                        help="exit 1 on selected candidates (default: advisory)")
     args = parser.parse_args(argv)
+    if args.pair and args.repository:
+        parser.error("--pair takes two paths and no repository argument")
+    if (args.focus is not None or args.related_since is not None) and (not args.semantic or args.fail_on != "never"):
+        parser.error("Line lookup needs --semantic DIR and cannot act as a failure gate")
+    root = args.repository or Path(".")
+    changes = revision = None
     try:
-        documents, skipped = discover_documents(args.repository)
-        report = scan_documents(documents, skipped)
+        if args.setup_semantic is not None:
+            if (args.pair or args.repository or args.changed_since is not None or args.root_only
+                    or args.html or args.fail_on != "never" or args.format != "text"):
+                parser.error("Run --setup-semantic DIR by itself.")
+            from clash_models import install_models
+
+            install_models(args.setup_semantic)
+            print("Semantic model files verified. Use --semantic DIR with the same directory for offline review.")
+            return 0
+        semantic = semantic_reviewer(args.semantic) if args.semantic else None
+        if args.pair:
+            documents, skipped = load_pair(*args.pair), []
+        else:
+            if args.changed_since is not None:
+                revision, paths = changed_paths(root, args.changed_since, with_revision=True)
+                changes = {p for p in paths if is_policy_path(p)}
+            documents, skipped = discover_documents(root) if args.root_only else load_project(root)
+        if args.related_since is not None:
+            from clash_changes import related_changes
+            from clash_inputs import changed_lines
+
+            revision, selected, omitted = changed_lines(root, args.related_since, documents)
+            try:
+                report = related_changes(documents, skipped + omitted, revision, selected, semantic.models)
+            except Exception:  # noqa: BLE001 - don't print private input in native errors
+                raise ValueError("Local change lookup failed. Check the semantic environment.") from None
+            report["version"] = VERSION
+        elif args.focus is not None:
+            from clash_semantic import focus_documents
+
+            try:
+                report = focus_documents(documents, skipped, args.focus, semantic.models)
+            except ValueError:
+                raise
+            except Exception:  # noqa: BLE001 - prevent local model errors from exposing file text
+                raise ValueError("Local line lookup failed. Check the semantic environment.") from None
+            report["version"] = VERSION
+        else:
+            report = scan_documents(documents, skipped, root=None if args.pair else root,
+                                    explicit=bool(args.pair), changes=changes, revision=revision, broad=args.broad,
+                                    semantic=semantic)
         if args.html:
             from review_packet import write_packet
-            write_packet(args.html, documents, report["pairs"], report["candidates"], skipped=skipped)
+            write_packet(args.html, documents, report["pairs"], report.get("matches", report.get("candidates")),
+                         skipped=report["skipped"], context=context_for(report))
     except (ValueError, OSError) as error:
-        parser.error(str(error))
+        parser.error(printable(_reason(error)))
     if args.format == "json":
         print(json.dumps(report, indent=2))
     else:
-        count = len(report["candidates"])
-        pairs = report["pairs_reviewed"]
-        print(f"Cross-tool file pairs compared: {pairs}. Instruction files read: {len(report['files'])}.")
-        for left, right in report["pairs"]:
-            print(f"  {left}  <->  {right}")
-        print(f"Review candidates: {count}. Check the scope and surrounding instructions.")
-        for item in report["candidates"]:
-            print(f"\n[{item['rule']}] {printable(item['reason'])}")
-            for e in item["evidence"]:
-                print(f"  {e['path']}:{e['line']}  {printable(e['text'])}")
-        if not report["pairs_reviewed"]:
-            print("At least two supported tool families are needed for a comparison.")
-        for entry in report["skipped"]:
-            print(f"Skipped {entry['path']}: {printable(entry['reason'])}", file=sys.stderr)
-    return 2 if report["skipped"] else 0
+        print_text(report)
+    if report["skipped"] or (not report["pairs"] and changes is None and report["status"] != "no-searchable-changes"):
+        return 2
+    return int(any(args.fail_on in {"any", c["confidence"]} for c in report.get("candidates", ())))
 
 
 if __name__ == "__main__":

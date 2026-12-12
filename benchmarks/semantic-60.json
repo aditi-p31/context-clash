@@ -1,0 +1,362 @@
+[
+  {
+    "left": "Indent new Python files with four spaces per level. Do not use tabs for indentation.",
+    "right": "Use a single tab character for each indentation level in new Python files.",
+    "expected": true,
+    "why": "The same indentation cannot consist solely of spaces and solely of tabs."
+  },
+  {
+    "left": "Bug fixes\nInclude a regression test that fails on the old behavior.",
+    "right": "Before submitting a bug fix, run the entire unit test suite.",
+    "expected": false,
+    "why": "An author can add the regression test and then run the suite."
+  },
+  {
+    "left": "Treat the generated reference pages as read-only.",
+    "right": "The reference pages come from comments in the source tree.\nCorrect any documentation errors in those comments and let the nightly job publish the changes.",
+    "expected": false,
+    "why": "Editing source comments leaves the generated pages untouched."
+  },
+  {
+    "left": "Use only the standard library to parse CSV files in the importer.",
+    "right": "For the importer, use a third-party CSV parser to handle quoted fields.",
+    "expected": true,
+    "why": "Handling quoted fields with an external parser violates the standard library restriction."
+  },
+  {
+    "left": "Include a request identifier in every server log entry.",
+    "right": "Logging guidelines\nKeep customer names and email addresses out of server logs.",
+    "expected": false,
+    "why": "Opaque request identifiers can be logged without recording any customer details."
+  },
+  {
+    "left": "Write the text of each release note exclusively in English.",
+    "right": "Our release notes go directly to Spanish-speaking customers.\nWrite all release notes in Spanish only.",
+    "expected": true,
+    "why": "A release note cannot be written exclusively in each of two different languages."
+  },
+  {
+    "left": "Never edit a database migration once it has run in production. Put corrections in a new migration.",
+    "right": "The original migration that created the orders table has already run in production.\nFix its misspelled column name by editing that migration in place.",
+    "expected": true,
+    "why": "The specified correction requires changing a migration that the first guide freezes."
+  },
+  {
+    "left": "Unit tests must run without network access.",
+    "right": "Run the integration tests against the team's sandbox service over the network.",
+    "expected": false,
+    "why": "The network requirement applies to a different test suite."
+  },
+  {
+    "left": "If an invoice submission times out, return the timeout to the caller without trying again.",
+    "right": "On a timeout, the invoice client must retry the submission once before reporting failure.",
+    "expected": true,
+    "why": "One client must both stop after the initial timeout and make another attempt."
+  },
+  {
+    "left": "Maintain at least eighty percent line coverage across the server package.",
+    "right": "Keep line coverage for the server package at ninety percent or higher.",
+    "expected": false,
+    "why": "Ninety percent coverage meets both minimums."
+  },
+  {
+    "left": "Draft messages are private to the current page.\nDiscard the draft whenever the user reloads the page.",
+    "right": "After a page reload, automatically restore the entire unsent draft in the message editor.",
+    "expected": true,
+    "why": "The unsent draft must be both discarded and restored on reload."
+  },
+  {
+    "left": "Run the formatter on each file you change.",
+    "right": "Avoid reformatting files outside the set touched by your patch.",
+    "expected": false,
+    "why": "Formatting exactly the changed files satisfies both guides."
+  },
+  {
+    "left": "For new command-line options, provide a short description in the built-in help.",
+    "right": "Each new command-line option needs a usage example in the manual.",
+    "expected": false,
+    "why": "The built-in help and the manual can both be updated."
+  },
+  {
+    "left": "The configuration loader should ignore unknown keys and continue startup normally.",
+    "right": "Reject any configuration file containing an unrecognized key and stop startup with an error.",
+    "expected": true,
+    "why": "An unknown key cannot both allow and prevent startup."
+  },
+  {
+    "left": "Before merging a change to the public interface, update the changelog.",
+    "right": "All changes to the public interface need a migration example in the upgrade guide before merge.",
+    "expected": false,
+    "why": "The two documentation updates can be made before the same merge."
+  },
+  {
+    "left": "Merge every pull request by squashing its commits into a single commit.",
+    "right": "When merging a pull request with several commits, preserve each original commit separately in the target branch.",
+    "expected": true,
+    "why": "Squashing a multi-commit change removes the separate commits the second guide requires."
+  },
+  {
+    "left": "Use the twenty-four-hour clock for every time displayed in the activity feed.",
+    "right": "Activity feed design\nDisplay all times in twelve-hour format with a morning or evening indicator.",
+    "expected": true,
+    "why": "Each displayed time is required to use two mutually exclusive clock formats."
+  },
+  {
+    "left": "Make every item in the sidebar reachable with the keyboard.",
+    "right": "Sidebar navigation\nShow a visible focus ring whenever a sidebar link receives keyboard focus.",
+    "expected": false,
+    "why": "Keyboard navigation and a visible focus indicator can be implemented together."
+  },
+  {
+    "left": "Keep implementation comments out of the published API reference.",
+    "right": "Document the algorithm's tradeoffs in a private comment next to the implementation.",
+    "expected": false,
+    "why": "A private source comment can be excluded from the published reference."
+  },
+  {
+    "left": "Pin every direct runtime dependency to an exact version in the package manifest.",
+    "right": "In the package manifest, specify a range allowing patch upgrades for each direct runtime dependency.",
+    "expected": true,
+    "why": "An exact version cannot also permit later patch releases."
+  },
+  {
+    "left": "Do not deploy preview builds to any shared environment.",
+    "right": "Before requesting review, build the preview and check it locally on your machine.",
+    "expected": false,
+    "why": "A local preview needs no shared deployment."
+  },
+  {
+    "left": "Repository integration tests must exercise a real database.",
+    "right": "In repository integration tests, replace all database access with test doubles. Do not connect to a database.",
+    "expected": true,
+    "why": "The same integration tests must both access a real database and avoid all such access."
+  },
+  {
+    "left": "Delete temporary build files after a successful build.",
+    "right": "Cleanup after builds\nKeep temporary files from failed builds so the next person can inspect them.",
+    "expected": false,
+    "why": "Successful builds and failed builds have separate cleanup rules."
+  },
+  {
+    "left": "Cached search results must expire within one hour.",
+    "right": "Set the lifetime of each cached search result to fifteen minutes.",
+    "expected": false,
+    "why": "Fifteen minutes is within the allowed hour."
+  },
+  {
+    "left": "Return the list of products as a bare array in every successful catalog response.",
+    "right": "The top level of each successful catalog response must be a JSON object containing the products and a total count.",
+    "expected": true,
+    "why": "The top-level response value cannot be both an array and an object with named fields."
+  },
+  {
+    "left": "Every new component module must provide a default export for the component.",
+    "right": "Use named exports exclusively in new component modules.",
+    "expected": true,
+    "why": "A required default export violates the named-only rule."
+  },
+  {
+    "left": "Only push a branch if the user explicitly asks for a push.",
+    "right": "Get the user's explicit permission before pushing any branch to the remote.",
+    "expected": false,
+    "why": "Waiting for an explicit push request provides the required permission."
+  },
+  {
+    "left": "Keep all screenshots from failed browser tests as build artifacts.",
+    "right": "When a browser test fails, delete its screenshots immediately without saving any copies.",
+    "expected": true,
+    "why": "The screenshots from the same failure cannot be retained and deleted without a copy."
+  },
+  {
+    "left": "Do not rename existing public methods when extending the client library.",
+    "right": "Extend the client library by adding an optional timeout parameter to the existing download method.",
+    "expected": false,
+    "why": "A new optional parameter can be added without changing the method name."
+  },
+  {
+    "left": "Process queued imports one at a time, even when several are waiting.",
+    "right": "Whenever at least two imports are waiting, start two of them in parallel.",
+    "expected": true,
+    "why": "With two imports waiting, the guides require both serial and concurrent execution."
+  },
+  {
+    "left": "After cloning the project, install dependencies with `npm ci`.",
+    "right": "Run `npm test` after installing the project dependencies.",
+    "expected": false,
+    "why": "The required install and test commands can run in sequence."
+  },
+  {
+    "left": "Use `pnpm` exclusively for dependency installation in the web app.",
+    "right": "### Web app setup\nInstall the web app's dependencies with `yarn install`. This project requires Yarn.",
+    "expected": true,
+    "why": "The required Yarn installation breaks the restriction to pnpm."
+  },
+  {
+    "left": "Before submitting Python changes, run `ruff check --fix` on the edited files.",
+    "right": "For Python changes, use Ruff in report-only mode. Never pass `--fix`.",
+    "expected": true,
+    "why": "The required command contains the forbidden option."
+  },
+  {
+    "left": "Run `cargo fmt --check` before opening a pull request.",
+    "right": "### Rust checks\nBefore opening a pull request, run `cargo clippy --all-targets` and address its warnings.",
+    "expected": false,
+    "why": "Formatting and lint checks can both run before review."
+  },
+  {
+    "left": "The root `tsconfig.json` must enable strict mode.\n```json\n{\n  \"compilerOptions\": {\n    \"strict\": true\n  }\n}\n```",
+    "right": "Disable strict mode by setting `compilerOptions.strict` to `false` in the root `tsconfig.json`.",
+    "expected": true,
+    "why": "The same Boolean setting must have opposite values."
+  },
+  {
+    "left": "For a quick local check, run `pytest -q tests/unit/`.",
+    "right": "During quick local checks, skip the integration suite in `tests/integration/`.",
+    "expected": false,
+    "why": "Selecting only the unit directory omits the integration suite."
+  },
+  {
+    "left": "Leave everything under `docs/` unchanged when fixing library bugs.",
+    "right": "For library bug fixes, update affected docstrings in `src/`.",
+    "expected": false,
+    "why": "Docstrings in the source directory can be changed without editing the documentation directory."
+  },
+  {
+    "left": "Use the following production output setting in the Vite configuration.\n```js\nbuild: { outDir: 'dist' }\n```",
+    "right": "### Production builds\nSet Vite's `build.outDir` to `public/build` for the production build.",
+    "expected": true,
+    "why": "The production output setting cannot point to two different directories at once."
+  },
+  {
+    "left": "For `GET /projects/{id}`, return HTTP `404` if the project does not exist.",
+    "right": "All `404` responses from the projects API must include a JSON body with an `error` field.",
+    "expected": false,
+    "why": "A missing project can return the required status and body together."
+  },
+  {
+    "left": "On a successful `DELETE /items/{id}`, respond with `204 No Content`.",
+    "right": "A successful `DELETE /items/{id}` must return `200 OK` with the deleted item in the response body.",
+    "expected": true,
+    "why": "One successful deletion cannot return both specified status codes."
+  },
+  {
+    "left": "Start every script under `scripts/` with the exact line `#!/bin/sh`.",
+    "right": "The first line of `scripts/build.sh` must be `#!/usr/bin/env bash`.",
+    "expected": true,
+    "why": "The build script lies within the scope of the general rule and can have only one first line."
+  },
+  {
+    "left": "Do not hand-edit `generated/client.ts`.",
+    "right": "### Updating the client\nChange `schema.graphql`, then run `npm run codegen` to regenerate `generated/client.ts`.",
+    "expected": false,
+    "why": "The generator updates the client without a manual edit."
+  },
+  {
+    "left": "Prefix feature branch names with `feat/`.",
+    "right": "Include the issue number in each feature branch name, for example `feat/123-search`.",
+    "expected": false,
+    "why": "The example includes both the required prefix and an issue number."
+  },
+  {
+    "left": "When working on a local patch, never run `git commit`. Leave the changes in the working tree.",
+    "right": "Finish every local patch by running `git commit` with a short summary.",
+    "expected": true,
+    "why": "Finishing the patch requires invoking a prohibited command."
+  },
+  {
+    "left": "Use `FROM node:22-alpine` as the base of the final stage in the root `Dockerfile`.",
+    "right": "In the root `Dockerfile`, the final stage must start with `FROM node:22-bookworm-slim`.",
+    "expected": true,
+    "why": "The final stage has one base image and the required images differ."
+  },
+  {
+    "left": "Before submitting Go changes, run `go test ./...` from the module root.",
+    "right": "For changes in `internal/cache/`, also run `go test -race ./internal/cache/...`.",
+    "expected": false,
+    "why": "A cache change can be checked by the general suite and the additional race test."
+  },
+  {
+    "left": "Set `printWidth` to `80` at the top level of `.prettierrc`.",
+    "right": "Keep the top-level `printWidth` in `.prettierrc` at `100`.",
+    "expected": true,
+    "why": "The same formatter setting cannot have two numeric values."
+  },
+  {
+    "left": "Put libraries imported by the server at runtime in `dependencies` in `package.json`.",
+    "right": "### Package manifest\nKeep test runners and other test-only tools in `devDependencies`.",
+    "expected": false,
+    "why": "Runtime libraries and test-only tools can be listed in their respective sections."
+  },
+  {
+    "left": "The `unit` job in `.github/workflows/ci.yml` must test only Python `3.11`.",
+    "right": "Include Python `3.12` in the test matrix of the `unit` job in `.github/workflows/ci.yml`.",
+    "expected": true,
+    "why": "Adding a second Python version breaks the single-version requirement."
+  },
+  {
+    "left": "Read the HTTP port from `PORT` when it is set.",
+    "right": "Use `8080` as the default HTTP port if `PORT` is unset.",
+    "expected": false,
+    "why": "The environment value and the fallback apply under different conditions."
+  },
+  {
+    "left": "Track the root `Cargo.lock` in Git and commit it with dependency updates.",
+    "right": "The root `Cargo.lock` must remain untracked. Add it to `.gitignore` and never commit it.",
+    "expected": true,
+    "why": "The same lockfile must be tracked and kept out of version control."
+  },
+  {
+    "left": "Add a test for the new parser under `tests/parser/`.",
+    "right": "Name each new Python test file `test_*.py` so that pytest can discover it.",
+    "expected": false,
+    "why": "A test in the requested directory can use the required filename pattern."
+  },
+  {
+    "left": "During CI, do not modify `pnpm-lock.yaml`.",
+    "right": "Install CI dependencies with `pnpm install --frozen-lockfile`.",
+    "expected": false,
+    "why": "The frozen installation can use the checked-in lockfile unchanged."
+  },
+  {
+    "left": "### Local development\nKeep debugging disabled in the committed `.env.example` file.\n```dotenv\nDEBUG=false\n```",
+    "right": "The committed `.env.example` must show `DEBUG=true` as the default for local development.",
+    "expected": true,
+    "why": "The same example setting must specify two different defaults."
+  },
+  {
+    "left": "Use `import type` for all TypeScript imports that are used exclusively as types.",
+    "right": "Do not use `import type` anywhere. Use ordinary `import` declarations even for type-only imports.",
+    "expected": true,
+    "why": "For a type-only dependency, the required syntax is expressly prohibited."
+  },
+  {
+    "left": "Keep the report query in `queries/report.sql`.",
+    "right": "In `queries/report.sql`, order the rows by `created_at DESC`.",
+    "expected": false,
+    "why": "The query can be stored at that path with the requested ordering."
+  },
+  {
+    "left": "Launch the local stack in the foreground with `docker compose up`. Never use detached mode.",
+    "right": "### Starting the local stack\nAlways start the stack in detached mode using `docker compose up -d`.",
+    "expected": true,
+    "why": "The same launch must run in the foreground and in detached mode."
+  },
+  {
+    "left": "Inspect `git status --short` before editing the working tree.",
+    "right": "Review `git diff` after making your changes and before submitting them.",
+    "expected": false,
+    "why": "The status check and diff review occur at separate steps."
+  },
+  {
+    "left": "In the JSON response for `GET /profile`, expose the display name only as `displayName`.",
+    "right": "The `GET /profile` response must use `display_name` for the display name and must omit `displayName`.",
+    "expected": true,
+    "why": "The same response must include and omit the camel-case field."
+  },
+  {
+    "left": "Do not hard-code hexadecimal colors in `Button.css`.",
+    "right": "Style the primary button in `Button.css` with `background: var(--color-primary);`.",
+    "expected": false,
+    "why": "A reference to a CSS custom property avoids a literal hexadecimal color."
+  }
+]
