@@ -1,0 +1,79 @@
+name: Check the released action
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/check-action.yml]
+  workflow_dispatch:
+
+# A standalone demonstration. Nothing from the working repository is checked out.
+permissions: {}
+
+jobs:
+  examples:
+    name: Four instruction pairs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set up the two guides from the interactive example
+        run: |
+          printf '\n\n%s\n' 'Run `npm run test:ui` before opening a PR.' > AGENTS.md
+          printf '\n\n\n\n%s\n' 'Run `npm run ui-test` before opening a PR.' > CLAUDE.md
+          echo '{"scripts":{"test:ui":"playwright test"}}' > package.json
+          echo '## One of the two commands is missing' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check for the missing script
+        id: missing
+        uses: aditi-p31/context-clash@a68a2d073542f1c26a34dd57d4dbdea2fa30d470 # v0.3.0
+
+      - name: Give both scripts the same body
+        run: |
+          echo '{"scripts":{"test:ui":"playwright test","ui-test":"playwright test"}}' > package.json
+          echo '## The scripts are aliases' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the unchanged guides with the alias
+        id: aliases
+        uses: aditi-p31/context-clash@a68a2d073542f1c26a34dd57d4dbdea2fa30d470 # v0.3.0
+
+      - name: Require lint and prohibit release
+        run: |
+          echo 'Always use npm run lint.' > AGENTS.md
+          echo 'Never use npm run release.' > CLAUDE.md
+          echo '{"scripts":{"lint":"eslint .","release":"node release.js"}}' > package.json
+          echo '## The rules apply to different scripts' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the two distinct commands
+        id: distinct
+        uses: aditi-p31/context-clash@a68a2d073542f1c26a34dd57d4dbdea2fa30d470 # v0.3.0
+
+      - name: Change only the prohibited script name
+        run: |
+          echo 'Never use npm run lint.' > CLAUDE.md
+          echo '## Both rules apply to lint' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check for a direct contradiction
+        id: opposite
+        uses: aditi-p31/context-clash@a68a2d073542f1c26a34dd57d4dbdea2fa30d470 # v0.3.0
+
+      - name: Verify coverage and expected findings
+        env:
+          MISSING: ${{ toJSON(steps.missing.outputs) }}
+          ALIASES: ${{ toJSON(steps.aliases.outputs) }}
+          DISTINCT: ${{ toJSON(steps.distinct.outputs) }}
+          OPPOSITE: ${{ toJSON(steps.opposite.outputs) }}
+        run: |
+          python3 -I -S -B - <<'PY'
+          import json
+          import os
+
+          for case, alerts, strong in [
+              ("MISSING", "1", "0"), ("ALIASES", "0", "0"),
+              ("DISTINCT", "0", "0"), ("OPPOSITE", "1", "1"),
+          ]:
+              report = json.loads(os.environ[case])
+              expect = {"files": "2", "pairs": "1", "status": "complete", "skipped": "0",
+                        "candidates": alerts, "strong": strong}
+              if any(report.get(k) != v for k, v in expect.items()):
+                  raise SystemExit(f"Unexpected coverage or findings in {case}")
+              print(f"{case} passed ({alerts} candidates, {strong} strong)")
+          PY

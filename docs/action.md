@@ -2,6 +2,19 @@
 
 Context Clash compares the guides in the checked-out tree, including unchanged guides. The job summary shows which lines to read together. A candidate can predate the pull request, and a quiet review can miss a conflict.
 
+## See the action on four examples
+
+Open the [example runs](https://github.com/aditi-p31/context-clash/actions/workflows/check-action.yml) and select a run to see the summaries. The [workflow](../.github/workflows/check-action.yml) runs the pinned release on synthetic files in an empty workspace. It requests no repository permissions and never executes an npm script.
+
+| Instructions | What changes | Expected result |
+| --- | --- | --- |
+| Two guides name different UI test commands | Only one script exists | Review the missing script |
+| The same guides | Both names now run the same script | No finding |
+| Require `npm run lint` and prohibit `npm run release` | The scripts have different names and bodies | No finding |
+| Keep the first rule and prohibit `npm run lint` | The rules now address the same command | One strong finding |
+
+The [interactive example](https://aditi-p31.github.io/context-clash/demo.html) lets you switch between the first two cases. The workflow verifies the reported counts and coverage for all four.
+
 ## Add the check
 
 Save this as `.github/workflows/context-clash.yml` in the project you want to review. Use a fresh GitHub-hosted Ubuntu runner with Python 3. The [checkout step](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1) fetches the pull request snapshot with read-only contents access. The scanner runs offline after checkout.
