@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="author" content="Aditi Patodiya">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Compare coding-agent instruction conflict detectors on 149 human-labeled file pairs from Context Clash. Score a CSV locally against three published baselines.">
+<meta property="og:title" content="Context Clash | Detector benchmark">
+<meta property="og:description" content="See which instruction conflicts surface first and compare your detector with three published baselines.">
+<meta property="og:type" content="website">
+<link rel="canonical" href="https://aditi-p31.github.io/context-clash/">
+<title>Context Clash | Coding-agent instruction conflict benchmark</title>
+<style>
+:root {
+  --ink:#172e32; --muted:#556569; --teal:#00695d; --line:#d4ddd8;
+  --wash:#e1f3ed; --paper:#fafaf7; --accent:#aa451f;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+main, .bar { max-width:1130px; margin:auto; padding:0 34px }
+header { border-bottom:1px solid var(--line) }
+.bar, nav, .row, .brand, .actions, .legend { display:flex; align-items:center; flex-wrap:wrap; gap:16px }
+.bar, .row { justify-content:space-between }
+.bar { min-height:73px; padding-block:14px }
+.brand { font:bold 25px Georgia,serif; letter-spacing:-.7px; gap:12px }
+.mark { width:28px; height:25px; position:relative }
+.mark:before,.mark:after { position:absolute; content:""; width:15px; height:20px; border-radius:3px; border:2px solid var(--teal); transform:rotate(-10deg) }
+.mark:after { transform:rotate(10deg); background:var(--wash); top:2px; left:10px }
+nav { gap:24px }
+nav a { color:var(--ink); font-weight:550; font-size:14px; text-decoration:none }
+a { color:var(--teal); text-underline-offset:3px }
+a:hover { text-decoration:underline }
+h1,h2,p { margin:0 }
+h1 { font:normal clamp(34px,4vw,51px)/1.13 Georgia,serif; letter-spacing:-1.5px }
+h2 { font-size:20px; letter-spacing:-.45px }
+.intro { margin:38px 0 20px }
+.intro p { margin-top:10px; color:var(--muted) }
+button,select { font:inherit; cursor:pointer; color:var(--ink) }
+button { border:1px solid #aebdb7; background:white; font-size:14px; padding:10px 15px; border-radius:7px; font-weight:600 }
+button:hover { border-color:var(--teal); background:#edf6f2 }
+button:focus-visible,summary:focus-visible,a:focus-visible { outline:3px solid #d68755; outline-offset:3px }
+button.primary { background:var(--teal); border-color:var(--teal); color:white }
+button.primary:hover { background:#004f46 }
+.actions { gap:10px }
+.small,footer,details { font-size:14px; color:var(--muted) }
+code { font-size:.95em; overflow-wrap:anywhere }
+details { margin:14px 0 23px }
+summary { cursor:pointer; color:var(--teal); font-weight:600 }
+details p { margin-top:9px; max-width:85ch }
+#feedback { color:var(--teal); font-size:15px; overflow-wrap:anywhere }
+#feedback.error { color:#a12d17 }
+#feedback:not(:empty) { margin:12px 0 }
+.panel { background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden }
+.table-wrap { overflow-x:auto }
+table { width:100%; border-collapse:collapse; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; font-size:15px }
+th,td { padding:13px 15px; border-bottom:1px solid #e4e9e5 }
+thead th { background:#f2f4ef; font-size:13px; color:#405558; font-weight:600 }
+th:first-child { text-align:left; padding-left:24px }
+td:last-child,th:last-child { padding-right:24px }
+tbody tr.selected { background:var(--wash) }
+tbody tr:hover { background:#eef7f3 }
+tbody button { position:relative; display:inline-flex; align-items:center; padding:0; border:0; background:transparent; font-size:15px; font-weight:600 }
+tbody button:before { content:""; width:12px; height:12px; margin-right:10px; border:1px solid #829795; background:white; border-radius:50% }
+button[aria-pressed=true]:before { background:var(--teal); box-shadow:inset 0 0 0 3px white; border-color:var(--teal) }
+#compare { margin:26px 0 12px }
+#compare .small { margin-top:3px }
+.chart-block { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.95fr); padding:24px; gap:25px; align-items:center }
+.label { font-size:12px; font-weight:700; letter-spacing:1.45px; text-transform:uppercase; color:var(--teal) }
+.number { font:normal 52px/1.2 Georgia,serif; letter-spacing:-1.4px; color:var(--teal); margin:6px 0 }
+.number span { font-size:27px; color:var(--ink) }
+#detail { font-size:15px }
+#alerts { margin-top:11px }
+#tie { margin-top:10px; color:var(--accent) }
+.legend { font-size:13px; color:var(--muted); gap:18px; margin:3px 0 5px }
+.legend span:before { content:""; display:inline-block; width:22px; border-top:3px solid var(--teal); margin:0 6px 4px 0 }
+.legend span+span:before { border-top:2px dashed #869593 }
+canvas { display:block; width:100%; height:202px }
+.note { padding:13px 24px; border-top:1px solid #e4e9e5; background:#f8faf8; font-size:13px; color:var(--muted) }
+#controls { margin:15px 0 }
+footer { border-top:1px solid var(--line); padding:18px 0 32px }
+footer p+p { margin-top:5px }
+[hidden] { display:none!important }
+@media(max-width:850px) {
+  .intro { margin:25px 0 15px }
+  .chart-block { grid-template-columns:1fr; gap:20px }
+  main,.bar { padding-inline:18px }
+  th,td { padding:12px 10px }
+  th:first-child { padding-left:12px }
+  .chart-block,.note { padding:17px }
+  #compare { margin-top:19px }
+  nav { gap:14px }
+  .intro .actions { margin-top:2px }
+  .number { font-size:42px }
+  .bar { gap:8px }
+}
+@media(max-width:610px) {
+  .bar { align-items:flex-start; flex-direction:column }
+  .table-wrap table,tbody { display:block }
+  thead { display:none }
+  tbody tr { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); border-bottom:1px solid var(--line); padding:10px 13px; gap:7px }
+  tbody th,tbody td,tbody th:first-child,tbody td:last-child { display:block; border:0; padding:0; text-align:left }
+  tbody th { grid-column:1/-1 }
+  tbody td:before { display:block; content:attr(data-short); font-size:10px; color:#415857 }
+  tbody td { font-size:13px }
+  tbody button { font-size:15px; min-height:28px }
+  .actions button { padding:10px 11px }
+}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>Context Clash</div>
+  <nav aria-label="Research">
+    <a href="https://arxiv.org/abs/2612.00485">Paper ↗</a>
+    <a href="https://doi.org/10.5281/zenodo.24599998">Data &amp; code ↗</a>
+    <a href="https://github.com/aditi-p31/context-clash">GitHub ↗</a>
+    <a href="#cite">Cite</a>
+  </nav>
+</div></header>
+<main>
+  <section class="row intro">
+    <div>
+      <h1>Compare conflict detectors</h1>
+      <p>Human reviewers found conflicting instructions in 23 of 149 file pairs across 77 test repositories.</p>
+    </div>
+    <div class="actions">
+      <button id="template">CSV template ↓</button>
+      <button id="open" class="primary">Open predictions</button>
+      <input hidden type="file" id="file" accept=".csv,text/csv">
+    </div>
+  </section>
+  <noscript>Enable JavaScript to compute these results locally.</noscript>
+  <details>
+    <summary>How to score your detector offline</summary>
+    <p id="offline-copy" hidden><a href="./index.html" download="context-clash-scorecard.html">Download the standalone scorecard</a> to use it without an internet connection.</p>
+    <p>Use the <a href="https://zenodo.org/records/24599998">replication package</a> to reconstruct the input files. Fix your method and any cutoff on the 92 development pairs before scoring the test set. This file compares saved predictions. It runs entirely in your browser and keeps your CSV on this device.</p>
+    <p>Download the template and fill in one finite <code>score</code> for every <code>pair_id</code>. Higher scores mean stronger evidence of a conflict. Optionally add a <code>predicted</code> column with 1 or 0, or true or false, for every pair. Use UTF-8 and comma separators. To try the published natural language inference (NLI) results, <a href="#" id="example">save the NLI example CSV</a> and open it here.</p>
+  </details>
+  <p id="feedback" role="status"></p>
+  <div class="row" id="compare">
+    <div><h2>Held-out results</h2><p class="small">Select a method to explore its ranking and alerts.</p></div>
+    <button id="export">Save results ↓</button>
+  </div>
+  <div class="panel">
+    <div class="table-wrap">
+      <table aria-label="Detector comparison">
+        <thead><tr><th scope="col">Method</th><th scope="col">AUROC</th><th scope="col">Avg. precision</th><th scope="col">Hits in top 37</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">F1</th></tr></thead>
+        <tbody id="methods"></tbody>
+      </table>
+    </div>
+    <div class="chart-block">
+      <div aria-live="polite">
+        <div class="label" id="label"></div>
+        <div class="number"><b id="hits"></b> <span>of 23 conflicts</span></div>
+        <p id="detail"></p>
+        <p id="alerts" class="small"></p>
+        <p id="tie" class="small"></p>
+      </div>
+      <div>
+        <div class="legend"><span>Conflicts found</span><span>Random order (expected)</span></div>
+        <canvas id="curve" role="img" aria-label="Cumulative conflicts found as more pairs are reviewed"></canvas>
+      </div>
+    </div>
+    <div class="note">The top 37 analysis is exploratory. It measures how many conflicts a reviewer would encounter by reading the highest-ranked quarter of the pairs. Precision, recall and F1 use each method’s binary alerts.</div>
+  </div>
+  <div id="controls" class="row">
+    <span class="small">Point estimates only. The <a href="https://doi.org/10.5281/zenodo.24599998">archived scorer</a> also estimates uncertainty by repository.</span>
+    <button id="clear" hidden>Remove my predictions</button>
+  </div>
+  <details>
+    <summary>How to interpret the scores</summary>
+    <p>AUROC measures how often a conflicting pair ranks above a compatible pair, awarding half credit for ties. Average precision (AP) summarizes precision across recall levels. The overall conflict fraction is 23/149, or 0.154. Both metrics group equal scores. For the review curve, ties are broken by ascending pair ID, as in the archived scorer.</p>
+    <p>Precision is the fraction of alerts that are correct. Recall is the fraction of conflicts flagged. F1 combines the two. A dash means that a decision column is absent or precision is undefined because there were no alerts. For reproducibility the JSON export uses the archived scorer’s zero convention and includes a flag for undefined precision.</p>
+    <p>These three baselines use the frozen study predictions. The standalone rule checker is a separate tool. This public split supports reproducible comparisons. Use fresh data to evaluate a method tuned after seeing these labels.</p>
+    <p>To <a href="https://github.com/aditi-p31/context-clash/issues/new?template=detector-comparison.md">share a benchmark run</a>, describe the detector version, coverage and results. Keep private instructions and files out of public reports.</p>
+  </details>
+  <footer id="cite">
+    <p><strong>Aditi Patodiya.</strong> <a href="https://arxiv.org/abs/2612.00485">Context Clash: Prevalence and Limits of Lightweight Detectors for Cross-Tool Coding-Agent Instruction Conflicts</a>. Accepted at ACM SAC 2027. <a href="https://doi.org/10.1145/3863959.3873216">Paper DOI</a> · <a href="https://github.com/aditi-p31/context-clash/blob/main/CITATIONS.bib">BibTeX</a></p>
+    <p>Labels, scores and decisions reformatted from the <a href="https://doi.org/10.5281/zenodo.24599998">Context Clash benchmark</a> by Aditi Patodiya under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <a href="https://github.com/aditi-p31/context-clash/blob/main/LICENSE">MIT code</a>.</p>
+  </footer>
+</main>
+<!-- Zenodo 24599998, rq2_file_pair_predictions.csv, SHA-256 d10d6a24add5cf23de48c155eb879bf8782980dca3e4d671274deeb8dbb95ebd.
+     Fields: pair_id, gold, and (score, predicted) for nli, scope_aware, lexical. Sorted by pair_id. -->
+<script type="text/plain" id="reference">
+0034b12591ebd140,0,0.9997865557670593,0,0.12594797359101167,0,0.3141653545423882,0
+007672813709e5ee,0,0.8404962420463562,0,0.34106945260945914,0,1.0,0
+021517de10593319,1,0.9998863935470581,0,0.5326111340041231,0,1.0,0
+042451163449f4b7,0,0.15966260433197021,0,0.10908776834232849,0,0.16082070551228037,0
+0d6334247e36e55b,1,0.9999693632125854,1,0.5528247972857248,0,0.6666666666666666,0
+0ef771f62a0b5f49,0,0.9993649125099182,0,0.27260270452644225,0,0.015056900116423714,0
+11eef15671c51297,1,0.9996066689491272,0,0.3455045928303965,0,0.46267029771838625,0
+12246d34a19c4785,0,0.9959731698036194,0,0.6781981951290297,0,1.0,0
+129234dd9e7e3896,0,0.0,0,0.8314371910121318,0,0.0,0
+139d63f32c8aa430,0,0.0,0,0.8314371910121318,0,0.0,0
+1747041dbdc45c40,0,0.9994791150093079,0,0.27591011497075907,0,1.0,0
+18ce448b52c05218,0,0.9998788833618164,0,0.6977523674206504,0,1.0,0
+19eaf880629ede31,0,0.9978334307670593,0,0.610381193207875,0,1.0,0
+1a6170755b678a72,0,0.9999631643295288,1,0.36086270255208336,0,1.0,0
+1bba8913906f50fe,1,0.9999216794967651,0,0.4077954584672092,0,0.4531580100696298,0
+1c8d702eafbe9386,0,0.9960665106773376,0,0.48993704609944494,0,0.5,0
+224fb8b98243d9f3,0,0.999974250793457,1,0.3785518461518955,0,0.5822685023681211,0
+22e740d2ae0583c9,1,0.9997572302818298,0,0.7835571062876596,0,0.4228027601961262,0
+27604f1e4711e80f,0,0.9996726512908936,0,0.38002929855174167,0,0.3921161347395392,0
+27ba57a833600edc,0,0.994541347026825,0,0.2659148856576692,0,0.441148232420689,0
+2855ba7780974f1a,0,0.9959731698036194,0,0.6781981951290297,0,1.0,0
+2880d6acaa401a62,0,0.9852080345153809,0,0.3746526929091529,0,0.9257482719273284,0
+2adcca1e94d3a167,1,0.9997802376747131,0,0.3713301316061253,0,1.0,0
+2bad3a62e28f2b7f,0,0.010599851608276367,0,0.5431995770109422,0,1.0,0
+2ce2629c2aa770ed,0,0.9991662502288818,0,0.35713711222903155,0,0.47959361455060295,0
+2f65f831bbff2398,0,0.9996331930160522,0,0.3193868968438364,0,0.5652137463850675,0
+2f96ea8eb78a6f76,0,0.9986411929130554,0,0.707686874633855,0,1.0,0
+330d0db86b148479,0,0.9990875720977783,0,0.5126729237484426,0,1.0,0
+33a47f4fdeb310c2,0,0.0004266201867721975,0,0.3334459020211874,0,0.15988442491150087,0
+35a0912b8ddd3516,0,0.9987602233886719,0,0.680952893243281,0,1.0,0
+35a77984f4ff5d36,1,0.9996028542518616,0,0.3695419233152821,0,0.5,0
+35de6dde2fee42f4,1,0.9999282360076904,0,0.5836749517599666,0,1.0,0
+35e7255291d5d16b,0,0.9994181394577026,0,0.4828097226694521,0,0.5451054593165646,0
+374deef0b408fd3a,0,0.9996155500411987,0,0.3616928661165686,0,0.25,0
+38a2fedd45c0e3d3,0,0.9999696016311646,1,0.1094377279959705,0,0.07539436153493143,0
+38da0dce3db1269b,0,0.9999701976776123,1,0.5667631519989915,0,1.0,0
+3b59255840de04c8,0,0.999213695526123,0,0.36085060702053895,0,0.3467333084942945,0
+3e67dfd697bbbb3d,0,0.0019163187826052308,0,0.33360706348745567,0,1.0,0
+42e2bc7056deacc0,1,0.9996269941329956,0,0.33475100186181006,0,0.6981158149468258,0
+44f389e66d99104e,0,0.9997430443763733,0,0.6668793161365495,0,1.0,0
+473cfacb5079d94a,0,0.0,0,0.8314371910121318,0,0.0,0
+48ded03772a05714,0,0.9996170997619629,0,0.37741786925404114,0,1.0,0
+4bfa5af1728f83fe,0,0.9998461008071899,0,0.8453373527497312,0,1.0,0
+4d698d0f625e6a99,0,0.9997798800468445,0,0.4034655025468034,0,1.0,0
+50b3be832ed78b89,0,0.9978334307670593,0,0.610381193207875,0,1.0,0
+52329cadfd09ffde,1,0.9998934268951416,0,0.7296075669666067,0,0.5,0
+5692860598b7a217,0,0.010599851608276367,0,0.5431995770109422,0,1.0,0
+58726d5dd780f9ab,0,0.9999517202377319,0,0.21957189661583265,0,1.0,0
+5da0560570eb28a1,1,0.9999308586120605,0,0.9123558341842111,1,1.0,0
+61675718ba3f0511,0,0.999213695526123,0,0.2414407418504335,0,0.3467333084942945,0
+643450908b519694,0,0.9994520545005798,0,0.42983501310955574,0,1.0,0
+667fffb3d8cf28af,1,0.9999328851699829,0,0.5267720539526343,0,1.0,0
+68b3f573828939b4,0,0.9676178097724915,0,0.3542035789212481,0,1.0,0
+6b327eadc98a7b69,0,0.999894380569458,0,0.32177373880576693,0,0.7337606008455095,0
+6c6927907fbfb9e6,0,0.029444893822073936,0,0.8803420020841932,1,1.0,0
+6e4d94f2966ab4d1,0,0.9999439716339111,0,0.23898795005759405,0,1.0,0
+7079de3c30efd515,0,0.0019163187826052308,0,0.33360706348745567,0,1.0,0
+71c5a23cee184bad,0,0.9999606609344482,1,0.1796584112291056,0,0.6328074992810486,0
+72ba2dbe08d516ae,1,0.9780006408691406,0,0.20662303169833543,0,1.0,0
+7312a101d8cf16c2,0,0.999920129776001,0,0.45647385489551556,0,1.0,0
+745e4e6e154aaa7a,0,0.9972508549690247,0,0.7316178242047634,0,1.0,0
+76cb45a0decf5572,0,0.998454213142395,0,0.369056467435003,0,0.02598333811853088,0
+7718dfc2d3dd29b6,0,0.9996947050094604,0,0.3768679993251483,0,1.0,0
+788877b687c135d5,0,0.9934451580047607,0,0.4082663516423968,0,0.6617140100395836,0
+79465ad7c64f6bde,0,0.999583899974823,0,0.5835726465815211,0,1.0,0
+7a6bfc9636397546,0,0.9997405409812927,0,0.32674215013985203,0,0.4590246935898614,0
+7c8f2e193341166c,0,0.9989407658576965,0,0.6690878325761912,0,0.029642368697009383,0
+7da257300e8cd2ed,0,0.9992784857749939,0,0.14377879428633233,0,0.8571428571428571,0
+7f0115bb6fd11312,0,0.9991447925567627,0,0.46845645210939924,0,1.0,0
+83509430d98e593a,0,0.0019163187826052308,0,0.33360706348745567,0,1.0,0
+84c4f5ad9a88f302,0,0.9472776651382446,0,0.18438874178638628,0,1.0,0
+84de57eacbb6dd10,0,0.9999558925628662,0,0.29156654838558155,0,1.0,0
+884d9f07ce94a955,0,0.9998629093170166,0,0.363100231603199,0,0.3501428309379179,0
+88d4343ab23421d1,0,0.9996114373207092,0,0.5329129947950582,0,1.0,0
+89513e1abdf5f5b4,0,0.999241828918457,0,0.7409762459122725,0,0.30168154686972826,0
+8a7729a02e4ccae4,0,0.0019163187826052308,0,0.33360706348745567,0,1.0,0
+8e8e0a2b8c74f8f7,0,0.0,0,0.8314371910121318,0,0.0,0
+8f15477da2d06610,0,0.9995423555374146,0,0.5912093974742204,0,1.0,0
+90a3263b163c5f0a,0,0.011282999999821186,0,0.1819062481746284,0,1.0,0
+92cb8499828e4d3b,0,0.9996984004974365,0,0.3486709021876456,0,0.21378620078445976,0
+93a6c3a61a7e0757,0,0.06648045033216476,0,0.6199642127311842,0,1.0,0
+9835556cb7a86ae2,0,0.006002247799187899,0,0.5790752660911084,0,1.0,0
+99cca1d1b186d032,0,0.999889612197876,0,0.45016616126353515,0,1.0,0
+9a2889404e0db435,0,0.9978334307670593,0,0.610381193207875,0,1.0,0
+9b48bdbe7ea9cf1c,0,0.9993964433670044,0,0.6786560212961094,0,1.0,0
+9bd8c29587b9b0db,0,0.9938680529594421,0,0.2473681899343514,0,1.0,0
+9d8263f519170c50,0,0.0019163187826052308,0,0.33360706348745567,0,1.0,0
+9fc4c8d43ea8a5eb,0,0.9999477863311768,0,0.736341808013394,0,1.0,0
+a07851044d11febe,1,0.9998921155929565,0,0.7680119323512087,0,1.0,0
+a119b0bf833b2aef,1,0.9998883008956909,0,0.6928803311929859,0,1.0,0
+a4146c0ddb1720d6,0,0.0,0,0.8314371910121318,0,0.0,0
+a561e1d41b071ca9,0,0.0,0,0.8314371910121318,0,0.0,0
+a6de5b4ffb8a6842,0,0.9998456239700317,0,0.3794399685088092,0,0.2080743412705115,0
+a7ba09e075e3b49f,0,0.935289204120636,0,0.10474530197963329,0,0.46542784076076443,0
+a7ea51d4194b2505,1,0.9999306201934814,0,0.3459788779448725,0,0.36095113564387127,0
+a9852db53b65cfe4,0,0.999893307685852,0,0.10894959075024453,0,0.08168564224412746,0
+ad5d22bd4ac2a9b2,0,0.992875337600708,0,0.3769723742304736,0,0.16082070551228037,0
+aeca1e85902e8ce1,1,0.9053005576133728,0,0.45972436187549987,0,0.7705190500549863,0
+b16d08282252d47c,0,0.0,0,0.8314371910121318,0,0.0,0
+b7be1a9ba7c2c21c,0,0.9999494552612305,0,0.39725190651683834,0,0.3333333333333333,0
+b885f3d22f548563,0,0.9999299049377441,0,0.5660984425408115,0,1.0,0
+b9018dcdb2cd3b93,0,0.9954339861869812,0,0.336338527004489,0,1.0,0
+ba5b7fb57f703d91,0,0.9999293088912964,0,0.30721921879376135,0,0.5539257107631986,0
+babc624a78252f98,0,0.999140739440918,0,0.10885134976454339,0,0.08295479518278709,0
+bc029f8d0a2d3e92,0,0.8007374405860901,0,0.10297113846517406,0,0.16082070551228037,0
+bdc5afe4daf11514,1,0.9998805522918701,0,0.5365193529300483,0,1.0,0
+bde618ebf0fa78e1,0,0.9975615739822388,0,0.9131192060156786,1,1.0,0
+bebecf95ada32a6c,0,0.9998773336410522,0,0.36048771121189255,0,1.0,0
+bef8841c6f7b927f,0,0.9959731698036194,0,0.6781981951290297,0,1.0,0
+c0267d35d9314df3,0,0.0,0,0.8314371910121318,0,0.0,0
+c0e92400e097b3ee,0,0.9995895028114319,0,0.40831345034879185,0,1.0,0
+c403334e26a40cb8,0,0.0,0,0.8314371910121318,0,0.0,0
+c486517b76a1407b,1,0.9415444135665894,0,0.5748322763570682,0,0.6666666666666666,0
+c661f5a199d403c8,1,0.9999324083328247,0,0.6980976548640491,0,0.9038488738620825,0
+c883e4a1363ff8c8,0,0.9990649819374084,0,0.6647672183787504,0,1.0,0
+ca7ea1698e0dc643,0,0.9993979930877686,0,0.4148453111798345,0,1.0,0
+caa3cfb3c87c7726,0,0.9963406920433044,0,0.1499011149257302,0,1.0,0
+cb062f76fc756716,0,0.9992930889129639,0,0.5666204562766565,0,1.0,0
+cb882e9f785588f9,0,0.7330837249755859,0,0.15116600741968617,0,0.6666666666666666,0
+cedea50abaf3522f,1,0.9997201561927795,0,0.5098391470501319,0,1.0,0
+cf0093f9846b0105,0,0.8434152603149414,0,0.6735084362661218,0,1.0,0
+cf804c7c4bd8edbf,0,0.999972939491272,1,0.24291853825194862,0,0.5,0
+d0a2c64b2b7eb598,0,0.0019163187826052308,0,0.33360706348745567,0,1.0,0
+d29e262392d13e60,0,0.6040855646133423,0,0.10908776834232849,0,0.16082070551228037,0
+d38f1206b6b8e672,0,0.9980791807174683,0,0.30588093780906656,0,1.0,0
+d41e4fbaca8c77db,0,0.9999526739120483,0,0.32828375280045174,0,0.615640436819161,0
+d459a224d7df1bb3,0,0.9997062087059021,0,0.31820566437406805,0,1.0,0
+d48a437f1c36f47e,0,0.9996645450592041,0,0.29456966891145087,0,1.0,0
+da0d7cddc84d531d,0,0.0,0,0.8314371910121318,0,0.0,0
+dcb95e72765dbba0,0,0.0,0,0.8314371910121318,0,0.0,0
+de970fc26a8db707,1,0.9990776777267456,0,0.3448824685379726,0,0.25,0
+e244f7a0377f93c6,0,0.9999076128005981,0,0.6220032027985631,0,1.0,0
+e36bd82688a1be8b,0,0.9993119239807129,0,0.42719767079645726,0,0.40588699792564986,0
+e422adab3ab69933,0,0.9998633861541748,0,0.10755658626855139,0,0.5,0
+e613938aff169e3e,0,0.9990078806877136,0,0.4566996172410228,0,1.0,0
+e68f3e2fc34f48f0,1,0.9998966455459595,0,0.37928096294416985,0,1.0,0
+e725f34877b6cdf1,0,0.9991949200630188,0,0.16339825575221384,0,1.0,0
+e906f9a558ee9601,0,0.010599851608276367,0,0.5431995770109422,0,1.0,0
+eb7f4e5abdc00d3c,0,0.0004266201867721975,0,0.5684553092853724,0,0.15988442491150087,0
+eda11d6cbd12985d,0,0.9918724894523621,0,0.22020070519532509,0,0.046078494936954824,0
+eed88c81bec92d51,0,0.9998231530189514,0,0.7356757354886322,0,1.0,0
+ef19d6a15d3ee265,0,0.9997068047523499,0,0.45315854655007215,0,1.0,0
+f25a1f482ac0948f,0,0.999894380569458,0,0.37900736724623774,0,0.14285714285714285,0
+f430fc8053004518,0,0.9999176263809204,0,0.2788064733714678,0,0.8361535982532353,0
+f4cb171bcafd0db0,0,0.9989989399909973,0,0.1233982306385548,0,0.3333333333333333,0
+f51785def355296c,0,0.0006702787359245121,0,0.5816338745266161,0,1.0,0
+f6a7359a546b598f,0,0.03322571888566017,0,0.4840318385925943,0,1.0,0
+f85167908aaa2449,0,0.9999459981918335,0,0.3322757554560109,0,1.0,0
+fe13de443b747f05,0,0.9915737509727478,0,0.5912093974742204,0,1.0,0
+</script>
+<script>
+"use strict";
+const element = id => document.getElementById(id);
+const reference = element("reference").textContent.trim().split("\n").map(line => {
+  const [id, gold, ...values] = line.split(",");
+  return {id, gold: Number(gold), values: values.map(Number)};
+});
+const reviewCount = 37;
+const positives = reference.reduce((sum, row) => sum + row.gold, 0);
+const negatives = reference.length - positives;
+const methodNames = ["NLI", "Structured-atom model", "Lexical", "Your detector"];
+const methodKeys = ["nli", "scope_aware", "lexical", "detector"];
+const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+const decisions = new Map([["1",1], ["true",1], ["0",0], ["false",0]]);
+
+// Valid fields are single-line IDs, scores or decisions. Quoting is optional.
+function fields(line, number) {
+  return line.split(",").map(value => {
+    if (!value.includes('"')) return value;
+    if (/^"[^"]*"$/.test(value)) return value.slice(1, -1);
+    throw Error("Invalid quoting on line " + number + ".");
+  });
+}
+
+function parsePredictions(text) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/);
+  const header = fields(lines.shift(), 1);
+  const hasDecisions = header.includes("predicted");
+  const required = hasDecisions ? ["pair_id","score","predicted"] : ["pair_id","score"];
+  if (header.length !== required.length || !required.every(name => header.includes(name))) {
+    throw Error("Expected pair_id,score with an optional predicted column. Try the CSV template.");
+  }
+  const predictions = new Map();
+  lines.forEach((line, index) => {
+    if (!line) return;
+    const number = index + 2;
+    const row = fields(line, number);
+    if (row.length !== header.length) throw Error("Wrong column count on line " + number + ".");
+    const id = row[header.indexOf("pair_id")];
+    if (predictions.has(id)) throw Error("Duplicate pair ID on line " + number + ".");
+    const raw = row[header.indexOf("score")].trim();
+    if (!decimal.test(raw) || !Number.isFinite(Number(raw))) {
+      throw Error("Enter a finite numeric score on line " + number + ".");
+    }
+    let predicted = null;
+    if (hasDecisions) {
+      predicted = decisions.get(row[header.indexOf("predicted")].trim().toLowerCase());
+      if (predicted === undefined) throw Error("Use 0, 1, true or false on line " + number + ".");
+    }
+    predictions.set(id, {score:Number(raw), predicted});
+  });
+  const missing = reference.filter(row => !predictions.has(row.id)).length;
+  const extra = predictions.size + missing - reference.length;
+  if (missing || extra) {
+    throw Error("Expected all 149 test pair IDs. Missing " + missing + ", unknown " + extra + ".");
+  }
+  return reference.map(({id,gold}) => ({id, gold, ...predictions.get(id)}));
+}
+
+function operatingPoint(rows) {
+  if (rows[0].predicted === null) return null;
+  let tp = 0, fp = 0;
+  for (const row of rows) {
+    if (row.predicted) {
+      if (row.gold) tp++;
+      else fp++;
+    }
+  }
+  return {
+    tp, fp, fn:positives - tp, tn:negatives - fp,
+    precision_defined:tp + fp > 0, precision:tp / (tp + fp || 1),
+    recall:tp / positives, f1:2 * tp / (positives + tp + fp)
+  };
+}
+
+function evaluate(rows) {
+  // Reference rows arrive in ascending pair ID order. Stable sort breaks ranking ties.
+  const ranked = rows.slice().sort((a,b) => b.score - a.score);
+  let wins = 0, ap = 0, seen = 0;
+  const curve = [0];
+  for (let start = 0; start < ranked.length;) {
+    let end = start, groupHits = 0;
+    while (end < ranked.length && ranked[end].score === ranked[start].score) {
+      groupHits += ranked[end].gold;
+      curve.push(seen + groupHits);
+      end++;
+    }
+    const tiedNegatives = end - start - groupHits;
+    const higherNegatives = start - seen;
+    wins += groupHits * (negatives - higherNegatives - tiedNegatives / 2);
+    seen += groupHits;
+    ap += (groupHits / positives) * (seen / end);
+    start = end;
+  }
+  const hits = curve[reviewCount];
+  const cutoff = ranked[reviewCount - 1].score;
+  const metrics = {
+    auroc:wins / (positives * negatives), average_precision:ap,
+    top_37: {
+      true_positives:hits, precision:hits / reviewCount, recall:hits / positives,
+      tied_at_boundary:ranked[reviewCount].score === cutoff,
+      tied_pairs:ranked.filter(row => row.score === cutoff).length
+    },
+    operating_point:operatingPoint(rows)
+  };
+  return {metrics, curve};
+}
+
+const results = methodNames.slice(0,3).map((name, index) =>
+  evaluate(reference.map(({id,gold,values}) =>
+    ({id, gold, score:values[index * 2], predicted:values[index * 2 + 1]}))));
+let selected = 0;
+
+function drawCurve() {
+  const canvas = element("curve");
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio,ratio);
+  const x = rank => 26 + (width - 42) * rank / reference.length;
+  const y = count => height - 46 - (height - 63) * count / positives;
+  const curve = results[selected].curve;
+  ctx.font = "12px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillStyle = "#edf8f3";
+  ctx.fillRect(x(0), y(positives), x(reviewCount) - x(0), y(0) - y(positives));
+  ctx.textAlign = "right";
+  for (const level of [0, 10, 20, 23]) {
+    ctx.fillStyle = "#dde5e1";
+    ctx.fillRect(x(0), y(level), x(149) - x(0), 1);
+    ctx.fillStyle = "#506264";
+    ctx.fillText(level, x(0) - 8, y(level) + 4);
+  }
+  ctx.textAlign = "center";
+  for (const rank of [0,37,75,112,149]) {
+    ctx.fillText(rank, x(rank), y(0) + 18);
+  }
+  ctx.fillText("Pairs reviewed in score order", width / 2, height - 4);
+  ctx.strokeStyle = "#83928f";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5,4]);
+  ctx.beginPath();
+  ctx.moveTo(x(0), y(0));
+  ctx.lineTo(x(149), y(positives));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#00695d";
+  ctx.beginPath();
+  ctx.moveTo(x(0),y(0));
+  for (let i = 1; i < curve.length; i++) {
+    ctx.lineTo(x(i),y(curve[i-1]));
+    ctx.lineTo(x(i),y(curve[i]));
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#aa451f";
+  ctx.fillRect(x(reviewCount) - 0.6, y(positives), 1.2, y(0) - y(positives));
+  ctx.beginPath();
+  ctx.arc(x(reviewCount), y(curve[reviewCount]), 5, 0, 2*Math.PI);
+  ctx.fill();
+  canvas.setAttribute("aria-label", methodNames[selected] + " ranks " + curve[reviewCount] +
+    " conflicts in the first 37 file pairs, and " + curve[75] + " in the first 75, out of 23 conflicts.");
+}
+
+function choose(index) {
+  selected = index;
+  element("methods").querySelectorAll("button").forEach((button, i) => {
+    button.setAttribute("aria-pressed", i === index);
+    button.closest("tr").classList.toggle("selected",i === index);
+  });
+  const {top_37:top, operating_point:point} = results[index].metrics;
+  element("label").textContent = methodNames[index] + " · Top 37";
+  element("hits").textContent = top.true_positives;
+  element("detail").textContent = "Reviewing the first 37 pairs would uncover " +
+    (100 * top.recall).toFixed(1) + "% of the conflicts. " + (37 - top.true_positives) +
+    " of those pairs are compatible.";
+  element("alerts").textContent = point ?
+    "Binary alerts caught " + point.tp + " of 23 conflicts and raised " + point.fp +
+      (point.fp === 1 ? " false alarm." : " false alarms.") :
+    "This CSV has scores only. Add a predicted column to evaluate binary alerts.";
+  element("tie").textContent = top.tied_at_boundary ?
+    top.tied_pairs + " pairs share the cutoff score. Pair ID order affects which pairs enter the first 37." : "";
+  drawCurve();
+}
+
+function render(index) {
+  const table = element("methods");
+  table.replaceChildren();
+  results.forEach(({metrics}, i) => {
+    const row = table.insertRow();
+    const heading = document.createElement("th");
+    heading.scope = "row";
+    const button = document.createElement("button");
+    button.textContent = methodNames[i];
+    heading.append(button);
+    row.append(heading);
+    row.addEventListener("click", () => choose(i));
+    const op = metrics.operating_point;
+    const values = [metrics.auroc, metrics.average_precision, metrics.top_37.true_positives,
+                    op?.precision_defined ? op.precision : null, op?.recall, op?.f1];
+    values.forEach((value, j) => {
+      const cell = row.insertCell();
+      cell.dataset.short = ["AUROC","AP","Top 37","Precision","Recall","F1"][j];
+      cell.textContent = value == null ? "—" : j === 2 ? value : value.toFixed(3);
+    });
+  });
+  element("clear").hidden = results.length === 3;
+  choose(index);
+}
+
+function save(name, content, mime) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([content],{type:mime}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+element("template").onclick = () => save("context-clash-template.csv",
+  "pair_id,score\n" + reference.map(row => row.id + ",\n").join(""), "text/csv");
+element("example").onclick = event => {
+  event.preventDefault();
+  save("context-clash-nli.csv", "pair_id,score,predicted\n" +
+    reference.map(row => [row.id,row.values[0],row.values[1]].join(",") + "\n").join(""), "text/csv");
+};
+element("export").onclick = () => {
+  const report = {
+    benchmark:"10.5281/zenodo.24599998", paper:"10.1145/3863959.3873216",
+    test_pairs:reference.length, test_repositories:77, test_positive_pairs:positives,
+    review_rule:"Exploratory top 37, descending score then ascending pair_id",
+    methods:Object.fromEntries(results.map((result,i) => [methodKeys[i],result.metrics]))
+  };
+  save("context-clash-results.json", JSON.stringify(report,null,2) + "\n", "application/json");
+};
+
+element("open").onclick = () => element("file").click();
+function clearFile() {
+  results.length = 3;
+  element("feedback").textContent = "";
+  element("feedback").className = "";
+  render(0);
+}
+element("clear").onclick = clearFile;
+element("file").onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = "";
+  clearFile();
+  element("open").disabled = true;
+  try {
+    if (file.size > 1024 * 1024) throw Error("Select a CSV smaller than 1 MiB.");
+    const rows = parsePredictions(await file.text());
+    results.push(evaluate(rows));
+    render(3);
+    element("feedback").textContent = file.name + " · All 149 pairs scored locally.";
+  } catch (error) {
+    element("feedback").textContent = "File rejected. " + error.message;
+    element("feedback").className = "error";
+  } finally {
+    element("open").disabled = false;
+  }
+};
+document.getElementById("offline-copy").hidden = location.protocol !== "https:";
+render(0);
+window.addEventListener("resize", drawCurve);
+</script>
+</body>
+</html>

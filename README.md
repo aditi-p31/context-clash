@@ -1,6 +1,9 @@
 # Context Clash
 
-Review the instructions different coding tools will find in the same repository. Context Clash puts each pair of files side by side, numbers the source lines, and highlights two explicit patterns: a command one file requires and another forbids, or competing package-manager requirements. The report includes pairs with zero matches so a maintainer can read the instructions in context.
+Two AI coding assistants can read different instructions for the same task. In a sample of 128 repositories, two people independently reviewed 241 file pairs. They found cases where one file forbids the exact command another recommends. The study estimates that roughly one in five eligible repositories has a conflict.
+
+- **Evaluating a detector?** [Open the interactive scorecard](https://aditi-p31.github.io/context-clash/) to explore three published baselines or compare your predictions on 149 held-out pairs. Your CSV stays in your browser.
+- **Maintaining a repository?** [Review your own files](#review-a-repository) side by side. The local checker highlights two explicit patterns and shows the full text for review even when neither pattern matches.
 
 [Read the SAC 2027 paper](https://arxiv.org/abs/2612.00485) · [Browse the benchmark](https://huggingface.co/datasets/aditiPatodiya/context-clash-instruction-conflicts) · [Score a detector](#evaluate-another-detector) · [Download the replication package](https://doi.org/10.5281/zenodo.24599998) · [Cite the paper or software](#citation)
 
@@ -44,6 +47,18 @@ python3 -m benchmarks.evaluate_dev \
 
 ## Evaluate another detector
 
+### Compare scores in your browser
+
+1. [Open the scorecard](https://aditi-p31.github.io/context-clash/) or [download a standalone copy](https://github.com/aditi-p31/context-clash/raw/refs/heads/main/docs/index.html) for offline use. Select a row to see how many conflicting pairs come up early in each ranking.
+2. Choose **CSV template** for the 149 pair IDs. Fill the score column with predictions from your frozen method. Optionally add a `predicted` column containing 1 or 0 for each decision. To test the workflow, use the NLI example under **How to score your detector offline**.
+3. Choose **Open predictions** to compare the results. **Save results** exports a JSON comparison with the paper and dataset DOIs. The browser processes the CSV locally.
+
+The scorecard reports point estimates. It groups tied scores for AUROC and average precision. The exploratory top 37 uses ascending pair IDs to break ties, which matters for the lexical baseline. For repository-clustered intervals, use the archived Python scorer below.
+
+**Sharing a comparison?** [Report a benchmark run](https://github.com/aditi-p31/context-clash/issues/new?template=detector-comparison.md) with the detector revision, split, coverage and results. If your method skips some files, describe the gaps. The scorecard expects a score for every test pair. Keep an unsupported pair separate from a judgment that the files agree.
+
+### Reproduce the analysis with Python
+
 **Try the published NLI predictions first.** Download and unzip the [versioned replication package](https://zenodo.org/records/24599998/files/context-clash-replication.zip?download=1). Save the [example predictions CSV](https://github.com/aditi-p31/context-clash/raw/refs/heads/main/examples/benchmark/nli_predictions.csv) beside its `pyproject.toml`. From that directory, with Python 3.11+ and uv, run:
 
 ```sh
@@ -56,7 +71,7 @@ The example should give AUROC **0.736** and average precision **0.275**. In the 
 
 **Score your own detector.** The package’s “Score your detector” instructions reconstruct the original files from the frozen upstream archive. Choose the method and any alert threshold on the 92 development pairs. Score the 149 test pairs from 77 other repositories, then supply a CSV with one `pair_id,score` row per test pair. Higher scores indicate stronger evidence of conflict. To score binary alerts, also supply your own `predicted` column or pass a development-set cutoff with `--threshold`. Run the command above with your input and output filenames.
 
-**Example data credit.** The CSV reproduces Aditi Patodiya’s held-out NLI rows from `rq2_file_pair_predictions.csv`. It retains the pair IDs, renames `conflict_probability` to `score` and `predicted_conflict` to `predicted`, and omits the other columns, including the labels. The example data are licensed under CC BY 4.0. [Benchmark DOI](https://doi.org/10.5281/zenodo.24599998) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+**Data credit.** The scorecard groups the three methods’ released scores, decisions and human labels by test pair ID. The example CSV reproduces Aditi Patodiya’s held-out NLI rows from `rq2_file_pair_predictions.csv`. It retains the pair IDs, renames `conflict_probability` to `score` and `predicted_conflict` to `predicted`, and omits the other columns, including the labels. The data are licensed under CC BY 4.0. [Benchmark DOI](https://doi.org/10.5281/zenodo.24599998) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## Citation
 
