@@ -1,8 +1,8 @@
 """Find other instructions to revisit when a guide changes in a trusted checkout."""
 
-from functools import lru_cache
+from functools import lru_cache, partial
 
-from clash_semantic import _search_passages, focus_documents
+from clash_semantic import _lookup_terms, _search_passages, focus_documents
 
 MAX_QUERIES = 24
 
@@ -20,27 +20,32 @@ class _CachedLookup:
 
 
 def related_changes(documents, skipped, revision, selected, models):
-    """Use exactly the single-line lookup ranker for each distinct edited line."""
+    """Share the target budget across changed lines from the same source guide."""
     cache = _CachedLookup(models)
 
     @lru_cache(maxsize=128)
-    def passages_for(path):
-        return _search_passages(documents[path], cache)
+    def target_data(path, terms):
+        return _search_passages(documents[path], cache, terms=terms)
 
     missing = {(item["path"], item["reason"]) for item in skipped}
     queries, matches, comparisons, compared = [], [], [], set()
     excluded = 0
     for name in sorted(selected):
-        _, entries, limited = passages_for(name)
+        source_data = _search_passages(documents[name], cache, only=selected[name])
+        _, entries, limited = source_data
         if limited:
             missing.add((name, "some source lines exceeded the lookup limits"))
-        candidates = selected[name].intersection(p.number for p, _ in entries)
-        for number in sorted(candidates):
-            if len(queries) >= MAX_QUERIES:
-                missing.add((name, f"only the first {MAX_QUERIES} changed instruction lines were searched"))
-                break
+        candidates = sorted({p.number for p, _ in entries})
+        available = MAX_QUERIES - len(queries)
+        if len(candidates) > available:
+            missing.add((name, f"only the first {MAX_QUERIES} changed instruction lines were searched"))
+            candidates = candidates[:available]
+        active = set(candidates)
+        terms = _lookup_terms((p, text) for p, text in entries if p.number in active)
+        passages_for = partial(target_data, terms=terms)
+        for number in candidates:
             key = f"{name}:{number}"
-            lookup = focus_documents(documents, [], key, cache, passages_for=passages_for)
+            lookup = focus_documents(documents, [], key, cache, passages_for=passages_for, source_data=source_data)
             queries.append({"path": name, "line": number, "matches": len(lookup["matches"])})
             for item in lookup["matches"]:
                 item["reason"] = key + " · " + item["reason"]

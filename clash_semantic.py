@@ -9,6 +9,7 @@ from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from heapq import nlargest
+from itertools import chain, islice
 
 from clash_contrast import ASSERT, NEGATIVE, STOP
 from clash_facts import scope_of
@@ -88,11 +89,13 @@ def _segments(body):
         yield from re.split(r"(?<=[.?!])\s+(?=[A-Z])", body)
 
 
-def statements(document):
+def statements(document, *, only=None):
     lines = document.splitlines()
     start, _ = front_matter(lines)
     seen = set()
     for p in passages(lines, start):
+        if only is not None and p.number not in only:
+            continue
         if p.shell or SKIP.match(p.body):
             continue
         for body in _segments(p.body):
@@ -109,8 +112,11 @@ def statements(document):
                 continue
             scope = scope_of(p)
             if (text, scope) not in seen:
+                item = Statement(p, text, scope, subjects, negative, directive, _actions(text))
+                if _wrapped_fragment(lines, item):
+                    continue
                 seen.add((text, scope))
-                yield Statement(p, text, scope, subjects, negative, directive, _actions(text))
+                yield item
 
 
 class LocalModels:
@@ -206,6 +212,15 @@ def _separate_tasks(a, b):
     return False
 
 
+def _wrapped_fragment(lines, item):
+    """Keep likely prose continuations in lookup, without scoring them in isolation."""
+    p = item.passage
+    if item.directive or item.actions or p.number < 2 or not p.original.lstrip()[:1].islower():
+        return False
+    previous = lines[p.number - 2].strip()
+    return bool(previous and previous[-1].isalnum() and not previous.startswith(("#", ">", "|", "~~~", "```")))
+
+
 def _eligible(a, b):
     if a.text.casefold() == b.text.casefold():
         return False
@@ -283,6 +298,22 @@ class SemanticReviewer:
         except Exception:  # noqa: BLE001 - keep snippets out of runtime diagnostics
             raise ValueError("Local semantic scoring failed. Check the model files and runtime dependencies.") from None
 
+    def _neighbor_side(self, document, number):
+        """Recover a selected line outside the whole-guide shortlist without mutating it."""
+        items, vectors, limited = self._prepare(document)
+        known = {item.text.casefold() for item in items}
+        count = len(items)
+        cached = [s for s in items if s.passage.number == number]
+        if limited or not cached:
+            # Truncation may split a line. Deduplication may retain an earlier copy.
+            selected = list(islice((s for s in statements(document, only={number})
+                                    if self.models.fits(s.text)), MAX_PASSAGES))
+            if selected != cached:
+                items = selected
+                vectors = self.models.vectors([s.text for s in items]) if items else None
+                known.update(s.text.casefold() for s in items)
+        return items, vectors, known, count
+
     def review_neighbor(self, documents, match):
         """Check just the closest edited-line match, keeping the full scan's scope rules.
 
@@ -292,12 +323,14 @@ class SemanticReviewer:
         if match["rank"] != 1:
             return None
         first, second = match["evidence"]
-        (left, u, _), (right, v, _) = (self._prepare(documents[e["path"]]) for e in (first, second))
+        left_doc, right_doc = (documents[e["path"]] for e in (first, second))
+        left, u, left_texts, n = self._neighbor_side(left_doc, first["line"])
+        right, v, right_texts, m = self._neighbor_side(right_doc, second["line"])
         li = [i for i, x in enumerate(left) if x.passage.number == first["line"]]
         ri = [j for j, x in enumerate(right) if x.passage.number == second["line"]]
         if not li or not ri:
             return None
-        common = {s.text.casefold() for s in left} & {s.text.casefold() for s in right}
+        common = left_texts & right_texts
         # Only the closest segment pair can trigger review, even on long lines.
         # Slice cached vectors before scoring to bound the extra work per edit.
         rows = self.models.neighbors(u[li[0]:li[-1] + 1], v[ri[0]:ri[-1] + 1], 0.30)
@@ -313,7 +346,7 @@ class SemanticReviewer:
             return None
         self.shortlisted += 1
         low, high = self._nli(*sorted((a.text, b.text)))
-        if not _passes(low, high, similarity, _minimum(len(left) * len(right))):
+        if not _passes(low, high, similarity, _minimum(n * m)):
             return None
         return {
             "rule": "edit-contrast", "confidence": "semantic",
@@ -414,40 +447,69 @@ def _windows(text, models):
     yield from _windows(text[split:].strip(), models)
 
 
-def _search_passages(text, models):
-    """For an explicit lookup, allow examples and commands as well as directives."""
+def _lookup_snippets(lines, start, only):
+    # Parse the complete Markdown for scope and history before filtering by line.
+    for passage in passages(lines, start, line_limit=LOOKUP_LINE_LIMIT):
+        if only is not None and passage.number not in only:
+            continue
+        for body in _segments(passage.body):
+            snippet = " ".join(body.replace("`", "").replace("**", "").split())
+            if len(snippet) >= 3:
+                yield passage, snippet
+
+
+def _lookup_terms(entries):
+    return frozenset(word for _, text in entries for word in re.findall(r"[^\W_]{3,}", text.casefold())
+                     if word not in STOP and word not in TRIVIAL)
+
+
+def _search_passages(text, models, *, only=None, terms=None):
+    """Reserve the source budget for selected lines. Prioritize overlap on long targets."""
     lines = text.splitlines()
     start, globs = front_matter(lines)
     found = []
-    incomplete = any(len(line) > LOOKUP_LINE_LIMIT for line in lines)
-    for passage in passages(lines, start, line_limit=LOOKUP_LINE_LIMIT):
-        for body in _segments(passage.body):
-            snippet = " ".join(body.replace("`", "").replace("**", "").split())
-            if len(snippet) < 3:
-                continue
-            for window in _windows(snippet, models):
-                if len(found) == MAX_PASSAGES:
-                    return globs, found, True
-                if window is None:
-                    incomplete = True
-                else:
-                    found.append((passage, window))
+    incomplete = any(len(line) > LOOKUP_LINE_LIMIT and (only is None or i in only)
+                     for i, line in enumerate(lines, 1))
+    snippets = _lookup_snippets(lines, start, only)
+    if terms:
+        initial = list(islice(snippets, MAX_PASSAGES + 1))
+        if len(initial) > MAX_PASSAGES:
+            incomplete = True
+
+            def overlap(pair):
+                return len(terms.intersection(re.findall(r"[^\W_]{3,}", pair[1].casefold())))
+
+            snippets = nlargest(MAX_PASSAGES, chain(initial, snippets), key=overlap)
+        else:
+            snippets = initial
+    for passage, snippet in snippets:
+        for window in _windows(snippet, models):
+            if len(found) == MAX_PASSAGES:
+                return globs, found, True
+            if window is None:
+                incomplete = True
+            else:
+                found.append((passage, window))
     return globs, found, incomplete
 
 
-def focus_documents(documents, skipped, focus, models, *, passages_for=None):
+def focus_documents(documents, skipped, focus, models, *, passages_for=None, source_data=None):
     """Retrieve up to three neighboring lines without making any conflict decision."""
     name, _, raw_number = focus.rpartition(":")
     if name not in documents or not re.fullmatch(r"[1-9][0-9]{0,7}", raw_number):
         raise ValueError("Choose a discovered repository-relative guide and a positive line number, e.g. AGENTS.md:4.")
     number = int(raw_number)
-    if passages_for is None:
-        def passages_for(path):
-            return _search_passages(documents[path], models)
-    globs, source, partial = passages_for(name)
+    if source_data is None:
+        source_data = _search_passages(documents[name], models, only={number})
+    globs, source, partial = source_data
     selected = [(p, text) for p, text in source if p.number == number]
     if not selected:
         raise ValueError("Choose a readable instruction line in the selected guide.")
+    if passages_for is None:
+        terms = _lookup_terms(selected)
+
+        def passages_for(path):
+            return _search_passages(documents[path], models, terms=terms)
     query = models.vectors([text for _, text in selected])
     pairs, ranked, excluded, missing = [], [], 0, list(skipped)
     if partial:

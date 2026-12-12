@@ -69,6 +69,8 @@ After the [one-time setup](#look-up-a-line-or-compare-meaning), run this from th
 
 Line lookup searches the first 24 eligible changed lines. It includes new, non-ignored guides and skips headings, blank lines and deleted text. A removed guide is reported as unavailable. Check the status for incomplete reviews. Both line-based change modes are advisory and reject `--fail-on strong` and `--fail-on any`.
 
+**Long guides in the [0.3.1 development preview](downloads/v0.3.1.dev1/context-clash-review.pyz).** An edit near the end of a guide can now lead you to the corresponding policy in a second file. The preview selects edited lines before filling the lookup budget. When another guide has more than 512 snippets, shared words help select which passages to compare. A paraphrase can still be missed. Check the `queries` array in the JSON report to see exactly which lines were searched. An `incomplete` result still calls for manual review, even if a useful match appears first.
+
 ### Try the rule examples
 
 From the source checkout, run either example.
