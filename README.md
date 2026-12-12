@@ -1,11 +1,12 @@
 # Context Clash
 
-**[Download v0.2.2](https://github.com/aditi-p31/context-clash/releases/download/v0.2.2/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.2.2) · [Evaluation](benchmarks/evaluation-v0.2.2.md)
+**[Try the interactive demo](https://aditi-p31.github.io/context-clash/demo.html)** · **[Download v0.3.0](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.3.0/downloads/v0.3.0/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.3.0) · [Evaluation](benchmarks/evaluation-v0.3.0.md)
 
-One guide says to run `npm run test:ui`. Another calls it `npm run ui-test`. Which command will actually work? Context Clash puts the two instructions side by side, links to the source lines and checks the local package scripts when it can.
+`AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
-- **Review a project** with the [offline checker](downloads/v0.2.2/context-clash-review.pyz) or [download an example report](downloads/v0.2.2/context-clash-demo.html).
-- **Editing a guide?** [Find related instructions across tools](#review-your-changes). Git identifies the lines you edited. Optional local models find other passages you may want to update.
+- **Review a project** with the [offline checker](downloads/v0.3.0/context-clash-review.pyz) or [download an example report](downloads/v0.3.0/context-clash-demo.html).
+- **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
+- **Add it to a team workflow** with the [GitHub Action](docs/action.md) or [CLI and pre-commit hook](docs/install.md). Both integrations are advisory by default and omit guide text from their output.
 - **Evaluate a detector** with the [interactive scorecard](https://aditi-p31.github.io/context-clash/). Compare your predictions against three published baselines on 149 held-out file pairs. The CSV stays in your browser.
 
 In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independently reviewed 241 pairs of coding-agent instructions across 128 repositories. The study estimates that roughly one in five eligible repositories has a cross-tool conflict. These new rules were developed after the study.
@@ -14,7 +15,7 @@ In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independen
 
 ## Review a repository
 
-Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/releases/download/v0.2.2/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
+Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.3.0/downloads/v0.3.0/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
 
 ```sh
 python3 context-clash-review.pyz /path/to/project --html review.html
@@ -26,7 +27,7 @@ Open `review.html`. Select a finding, read both source lines, then check whether
 
 ### Look up a line or compare meaning
 
-Suppose one guide tells a developer to keep closed accounts for recovery. Another says to erase the account record on confirmation. [See the comparison](downloads/v0.2.2/semantic-review.html) or [open a line lookup](downloads/v0.2.2/line-lookup.html) from the [example project](examples/semantic).
+Suppose one guide tells a developer to keep closed accounts for recovery. Another says to erase the account record on confirmation. [See the comparison](downloads/v0.3.0/semantic-review.html) or [open a line lookup](downloads/v0.3.0/line-lookup.html) from the [example project](examples/semantic).
 
 For a change to a specific rule, start with `--focus`. Select a guide relative to the project root and a one-based line number. You get up to three related lines from other guides, including rules that agree. These are places to check when editing. Lookup cannot fail a build on a match.
 
@@ -38,7 +39,7 @@ For a wider review, omit `--focus`. The checker runs the rules and adds possible
 python3.12 -m venv .venv-semantic
 .venv-semantic/bin/python -m pip install -r requirements-semantic.txt
 PY=.venv-semantic/bin/python
-APP=downloads/v0.2.2/context-clash-review.pyz
+APP=downloads/v0.3.0/context-clash-review.pyz
 MODELS="$HOME/.context-clash-models"
 "$PY" -I "$APP" --setup-semantic "$MODELS"
 ```
@@ -52,15 +53,21 @@ Try both commands in the same shell. For your own project, replace `examples/sem
 
 ### Review your changes
 
-After the [one-time setup](#look-up-a-line-or-compare-meaning), run this from the tool checkout. Point it at a trusted Git working tree with edits to an instruction file.
+After the [one-time setup](#look-up-a-line-or-compare-meaning), run this from the tool checkout. Point it at a trusted Git working tree where you edited an instruction file.
 
 ```sh
-"$PY" -I "$APP" /path/to/project --semantic "$MODELS" --related-since HEAD --html related.html
+"$PY" -I "$APP" /path/to/project --semantic "$MODELS" --review-since HEAD --html review.html
 ```
 
-For each added or replaced instruction, the report shows up to three passages in other guides with overlapping scope. Click a source line to read the surrounding context. A related passage can agree with the edit. Use this mode to decide which other files to revisit. For automatic alerts instead, use `--changed-since HEAD`.
+**Start with the possible conflicts.** Each finding cites an added or replaced line. The checker applies the existing rules and semantic review, then checks the closest passage for each eligible edit. It keeps the other related lines separate so you can check scope, aliases and exceptions yourself. A related line can agree with the edit.
 
-The lookup searches the first 24 eligible lines. It includes new, non-ignored guides and skips headings, blank lines and deleted text. A removed guide is reported as unavailable. The status identifies incomplete reviews. Both lookup modes are advisory and reject `--fail-on strong` and `--fail-on any`.
+| What you want to see | Flag | Local models |
+| --- | --- | --- |
+| Possible conflicts on edited lines, followed by related passages | `--review-since HEAD` | Required |
+| Up to three related passages per edit, without a conflict judgment | `--related-since HEAD` | Required |
+| Findings anywhere in a changed guide, including older issues | `--changed-since HEAD` | Optional |
+
+Line lookup searches the first 24 eligible changed lines. It includes new, non-ignored guides and skips headings, blank lines and deleted text. A removed guide is reported as unavailable. Check the status for incomplete reviews. Both line-based change modes are advisory and reject `--fail-on strong` and `--fail-on any`.
 
 ### Try the rule examples
 
@@ -83,7 +90,7 @@ In [change-review](examples/change-review), the two root guides disagree on the 
 | See more possible disagreements in ordinary prose | `python3 context_clash_review.py . --broad --html broad.html` |
 | Limit discovery to the original five root tool families | `python3 context_clash_review.py . --root-only` |
 
-`--changed-since` compares each changed guide against the current guides that may also apply. It includes tracked edits, additions and non-ignored untracked guides. For branch changes, use a local base commit or merge base in place of `HEAD`. Deletions appear as unavailable paths. A change to a package manifest alone does not trigger a guide comparison. Run a full scan after changing scripts. Both change modes invoke Git. Use them only in a checkout you trust. The changed path list is limited to 16 MiB and 250,000 entries. Line lookup allows 4 MiB of patch data per file, 16 MiB total and 16,384 changed lines before selecting instructions.
+`--changed-since` compares each changed guide against the current guides that may also apply. It includes tracked edits, additions and non-ignored untracked guides. For branch changes, use a local base commit or merge base in place of `HEAD`. Deletions appear as unavailable paths. A change to a package manifest alone does not trigger a guide comparison. Run a full scan after changing scripts. All three change modes invoke Git. Use them only in a checkout you trust. The changed path list is limited to 16 MiB and 250,000 entries. Line lookup allows 4 MiB of patch data per file, 16 MiB total and 16,384 changed lines before selecting instructions.
 
 ### What the checker reads
 
@@ -106,9 +113,9 @@ The optional English-language models consider up to 512 passages per guide. Auto
 
 ### How well does it work?
 
-In 40 new simulated edits to eight public projects, lookup placed the intended counterpart in the top three for **19 of 20 conflicting edits** and **17 of 20 compatible edits**. Automatic review alerted on **3 of the 20 conflicts** and none of the compatible edits. A quiet scan can miss important differences.
+On **64 simulated edits** to guides in seven public projects, edit review linked **9 of 32** inserted conflicts to the intended source line. Whole-guide review with the same models linked **1 of 32**. The trade-off was two alerts on compatible edits, up from zero. Both modes missed most conflicts. Keep a person in the review loop.
 
-On the 92 development pairs used to build the rules, v0.2.2 flagged all 15 positive pairs and none of the 77 compatible ones. The cited lines cover all 21 recorded conflict occurrences, up from 16 in the previous build. These are development results. [See the tests, limitations and reproduction steps](benchmarks/evaluation-v0.2.2.md).
+The rule checker still flagged 15 of 15 positive pairs and none of the 77 compatible pairs on the development set used to build it. These results describe different tasks. [Inspect the cases, limitations and reproduction steps](benchmarks/evaluation-v0.3.0.md).
 
 ## Evaluate another detector
 

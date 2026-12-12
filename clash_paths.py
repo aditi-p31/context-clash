@@ -67,12 +67,14 @@ def extract_paths(passages):
     return rules
 
 
-def path_rules(a, b):
+def path_rules(a, b, selected=None):
     """Keep source order and require an exact path or a slash-delimited child."""
     left, right = a.path_policies, b.path_policies
     seen = set()
     for track, banned, x, first in left:
         for other_track, other_banned, y, second in right:
+            if selected is not None and first.number not in selected[0] and second.number not in selected[1]:
+                continue
             if track != other_track or banned == other_banned:
                 continue
             root, target = (x, y) if banned else (y, x)

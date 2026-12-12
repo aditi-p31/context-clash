@@ -236,6 +236,15 @@ def _minimum(count):
     return 0.70
 
 
+def _passes(low, high, similarity, floor, secondary=False):
+    """Require agreement in both directions for long documents."""
+    if secondary and (low < 0.97 or high < 0.99):
+        return False
+    if high < 0.93 or (low < 0.55 and (similarity < 0.67 or high < 0.985)):
+        return False
+    return floor < 0.70 or low >= 0.90
+
+
 class SemanticReviewer:
     """One per scan. Reuse representations of a guide across file pairs."""
 
@@ -273,6 +282,47 @@ class SemanticReviewer:
             return self._review(paths, texts, existing)
         except Exception:  # noqa: BLE001 - keep snippets out of runtime diagnostics
             raise ValueError("Local semantic scoring failed. Check the model files and runtime dependencies.") from None
+
+    def review_neighbor(self, documents, match):
+        """Check just the closest edited-line match, keeping the full scan's scope rules.
+
+        Lookup includes examples and shell snippets. Requiring a matching pair of
+        eligible statements keeps those snippets from becoming automatic alerts.
+        """
+        if match["rank"] != 1:
+            return None
+        first, second = match["evidence"]
+        (left, u, _), (right, v, _) = (self._prepare(documents[e["path"]]) for e in (first, second))
+        li = [i for i, x in enumerate(left) if x.passage.number == first["line"]]
+        ri = [j for j, x in enumerate(right) if x.passage.number == second["line"]]
+        if not li or not ri:
+            return None
+        common = {s.text.casefold() for s in left} & {s.text.casefold() for s in right}
+        # Only the closest segment pair can trigger review, even on long lines.
+        # Slice cached vectors before scoring to bound the extra work per edit.
+        rows = self.models.neighbors(u[li[0]:li[-1] + 1], v[ri[0]:ri[-1] + 1], 0.30)
+        lset, rset = set(li), set(ri)
+        best = max(((cos, li[0] + i, ri[0] + j) for i, j, cos in rows
+                    if li[0] + i in lset and ri[0] + j in rset), default=None)
+        if not best:
+            return None
+        similarity, i, j = best
+        a, b = left[i], right[j]
+        if (not (a.directive or b.directive) or not _eligible(a, b)
+                or a.text.casefold() in common or b.text.casefold() in common):
+            return None
+        self.shortlisted += 1
+        low, high = self._nli(*sorted((a.text, b.text)))
+        if not _passes(low, high, similarity, _minimum(len(left) * len(right))):
+            return None
+        return {
+            "rule": "edit-contrast", "confidence": "semantic",
+            "reason": "The closest instruction in another guide may contradict this edit.",
+            "check": "Compare who must act, when the rule applies and whether an exception permits both actions.",
+            "scores": {"cosine": round(similarity, 4), "contradiction_min": round(low, 4),
+                       "contradiction_max": round(high, 4)},
+            "evidence": [a.passage.evidence(first["path"]), b.passage.evidence(second["path"])],
+        }
 
     def _review(self, paths, texts, existing):
         self.checked += 1
@@ -317,11 +367,7 @@ class SemanticReviewer:
             a, b = left[i], right[j]
             self.shortlisted += 1
             low, high = self._nli(*sorted((a.text, b.text)))
-            if secondary and (low < 0.97 or high < 0.99):
-                continue
-            if high < 0.93 or (low < 0.55 and (similarity < 0.67 or high < 0.985)):
-                continue
-            if floor >= 0.70 and low < 0.90:
+            if not _passes(low, high, similarity, floor, secondary):
                 continue
             ranked.append((similarity + 0.2 * low, i, j, similarity, low, high))
         result = []
@@ -389,13 +435,16 @@ def _search_passages(text, models):
     return globs, found, incomplete
 
 
-def focus_documents(documents, skipped, focus, models):
+def focus_documents(documents, skipped, focus, models, *, passages_for=None):
     """Retrieve up to three neighboring lines without making any conflict decision."""
     name, _, raw_number = focus.rpartition(":")
     if name not in documents or not re.fullmatch(r"[1-9][0-9]{0,7}", raw_number):
         raise ValueError("Choose a discovered repository-relative guide and a positive line number, e.g. AGENTS.md:4.")
     number = int(raw_number)
-    globs, source, partial = _search_passages(documents[name], models)
+    if passages_for is None:
+        def passages_for(path):
+            return _search_passages(documents[path], models)
+    globs, source, partial = passages_for(name)
     selected = [(p, text) for p, text in source if p.number == number]
     if not selected:
         raise ValueError("Choose a readable instruction line in the selected guide.")
@@ -403,13 +452,13 @@ def focus_documents(documents, skipped, focus, models):
     pairs, ranked, excluded, missing = [], [], 0, list(skipped)
     if partial:
         missing.append({"path": name, "reason": "some source lines exceeded the lookup limits"})
-    for other, content in documents.items():
+    for other in documents:
         if name == other:
             continue
         if not related_directories(name, other):
             excluded += 1
             continue
-        other_globs, targets, limited = _search_passages(content, models)
+        other_globs, targets, limited = passages_for(other)
         if not scopes_overlap(globs, other_globs, name, other):
             excluded += 1
             continue

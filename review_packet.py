@@ -81,7 +81,15 @@ def source_panel(stream, path, text, pane, highlighted):
 
 def overview(stream, documents, pairs, flagged, matches, skipped, context):
     lookup = context and "Focus" in context
-    if lookup:
+    editing = context and "Edit review" in context
+    if editing:
+        title = "Review edited instructions"
+        guidance = ("Check possible conflicts first. Expand the related passages to see other rules that may need "
+                    "updating. Related passages can agree with the edit. A quiet scan can miss conflicts.")
+        if context["Edit review"] == "no searchable changes":
+            title = "No searchable additions or replacements"
+            guidance = "Only added or replaced instructions are checked. Review any removed lines in the Git diff."
+    elif lookup:
         title = "Related instructions" if matches else "No close passages found"
         guidance = ("Use these passages to check what else might need updating. "
                     "Rank reflects similarity. A match can also mean the two guides agree.")
@@ -98,13 +106,19 @@ def overview(stream, documents, pairs, flagged, matches, skipped, context):
         guidance = ("Check whether the instructions apply to the same task and whether both can be followed. "
                     "A match is a lead for review. The scanner can miss conflicts in other passages.")
     stream.write(f'<h1>{title}</h1><p>{guidance}</p><dl class="stats">')
-    for label, value in (("Matched pairs" if lookup else "Flagged pairs", flagged), ("Pairs compared", len(pairs)),
-                         ("Related lines" if lookup else "Rule matches", matches), ("Files read", len(documents))):
+    summary = (("Matched pairs" if lookup else "Flagged pairs", flagged), ("Pairs compared", len(pairs)),
+               ("Related lines" if lookup else "Rule matches", matches), ("Files read", len(documents)))
+    if editing:
+        summary = (("Possible conflicts", context["Possible conflicts"]), ("Other related passages", context["Other related passages"]),
+                   ("Pairs compared", len(pairs)), ("Files read", len(documents)))
+    for label, value in summary:
         stream.write(f"<div><dt>{label}</dt><dd>{value}</dd></div>")
     stream.write("</dl>")
     if context:
         stream.write('<dl class="context">')
         for key, value in context.items():
+            if editing and key in {"Possible conflicts", "Other related passages"}:
+                continue
             stream.write(f"<div><dt>{escape(str(key))}</dt><dd>{escape(str(value))}</dd></div>")
         stream.write("</dl>")
     if skipped:
@@ -173,15 +187,16 @@ def write_packet(output_path, documents, pairs, findings, *, skipped=(), context
             raise ValueError("Evidence points outside the source file.")
         excerpts[path] = {number: lines[number - 1] for number in numbers}
 
+    editing = context and "Edit review" in context
     for matches in by_pair.values():
-        matches.sort(key=lambda m: m.get("confidence") != "strong")
+        matches.sort(key=lambda m: (m.get("confidence") != "strong", m.get("rank", 0)))
 
     def priority(pair):
         matches = by_pair[frozenset(pair)]
         if not matches:
             return (4, 0)
         if "rank" in matches[0]:
-            return (0, matches[0]["rank"])
+            return (3 if editing else 0, matches[0]["rank"])
         tier = matches[0].get("confidence")
         return ({"strong": 0, "semantic": 2, "related": 3}.get(tier, 1), -len(matches))
 
@@ -208,12 +223,18 @@ def write_packet(output_path, documents, pairs, findings, *, skipped=(), context
         overview(stream, documents, pairs, flagged, len(findings), skipped, context)
         if flagged:
             heading = "Related file pairs" if context and "Focus" in context else "Flagged file pairs"
+            if editing:
+                heading = "Edit review queue"
             stream.write(f'<nav aria-label="{heading}"><h2>Review queue</h2><ul>')
             for i, (a, b) in enumerate(pairs[:flagged], 1):
                 count = len(by_pair[frozenset((a, b))])
                 label = "match" if count == 1 else "matches"
+                totals = f"{count} {label}"
+                if editing:
+                    alerts = sum(m["confidence"] != "lookup" for m in by_pair[frozenset((a, b))])
+                    totals = f"Alerts {alerts} · Related {count - alerts}"
                 stream.write(f'<li class="row"><a href="#pair-{i}">{escape(a)} and {escape(b)}</a>'
-                             f'<span class="muted">{count} {label}</span></li>')
+                             f'<span class="muted">{totals}</span></li>')
             stream.write("</ul></nav>")
         for i, pair in enumerate(pairs, 1):
             a, b = pair
@@ -226,10 +247,21 @@ def write_packet(output_path, documents, pairs, findings, *, skipped=(), context
             else:
                 if i == flagged + 1:
                     stream.write(f'<section><h2>Pairs without matches ({len(pairs) - flagged})</h2>')
-                note = "No top-ranked lines in this pair." if context and "Focus" in context else "No rule matches in this pair."
+                if editing:
+                    note = "No matches for the edited lines in this pair."
+                elif context and "Focus" in context:
+                    note = "No top-ranked lines in this pair."
+                else:
+                    note = "No rule matches in this pair."
                 stream.write(f'<details class="box"><summary>{title}</summary><p>{note}</p>')
+            folded = False
             for match in matches:
+                if not folded and match.get("confidence") == "lookup" and match["rank"] > 1:
+                    stream.write('<details class="box"><summary>Other related passages · check for agreement</summary>')
+                    folded = True
                 finding_card(stream, match, panes, excerpts)
+            if folded:
+                stream.write("</details>")
             stream.write('<div class="columns sources">')
             for path in pair:
                 if shared:

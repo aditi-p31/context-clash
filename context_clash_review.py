@@ -19,8 +19,8 @@ from clash_inputs import (
 )
 from clash_markdown import related_directories, scopes_overlap
 
-VERSION = "0.2.2"
-__all__ = ["MAX_BYTES", "VERSION", "discover_documents", "main", "review_pair", "scan_documents"]
+VERSION = "0.3.0"
+__all__ = ["MAX_BYTES", "VERSION", "discover_documents", "main", "review_edits", "review_pair", "scan_documents"]
 MAX_ALERTS = 2_000
 MAX_SEMANTIC_PAIRS = 128
 TOOL_PATHS = (
@@ -74,9 +74,10 @@ def review_pair(left_path, left_text, right_path, right_text, *, broad=False, se
 
 
 def scan_documents(documents, skipped, *, root=None, changes=None, revision=None, explicit=False,
-                   broad=False, semantic=None):
+                   broad=False, semantic=None, edits=None):
     """Parse each file once. A change restricts pairs, not the set of available context."""
-    parsed = {path: parse_document(body, broad=broad) for path, body in documents.items()}
+    parsed = {path: parse_document(body, broad=broad, preferred=edits.get(path, ()) if edits else ())
+              for path, body in documents.items()}
     manifests = PackageEvidence(root) if root is not None else None
     results, pairs, excluded, partial = [], [], 0, list(skipped)
     scored, over_budget = 0, 0
@@ -96,7 +97,8 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
             excluded += 1
             continue
         if documents[a] != documents[b]:
-            findings = compare((a, b), left, right, manifests, explicit=explicit)
+            lines = (edits.get(a, ()), edits.get(b, ())) if edits is not None else None
+            findings = compare((a, b), left, right, manifests, explicit=explicit, selected=lines)
             if semantic is not None:
                 if scored < MAX_SEMANTIC_PAIRS:
                     findings.extend(semantic.review((a, b), (documents[a], documents[b]), findings))
@@ -139,11 +141,29 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
     return report
 
 
+def review_edits(documents, skipped, revision, selected, semantic, *, root=None):
+    """Review added and replaced lines using the current guides for context."""
+    from clash_changes import combine_review, related_changes
+
+    scan = scan_documents(documents, skipped, root=root, changes=set(selected), edits=selected,
+                          revision=revision, semantic=semantic)
+    try:
+        lookup = related_changes(documents, [], revision, selected, semantic.models)
+        return combine_review(documents, selected, semantic, scan, lookup)
+    except Exception:  # noqa: BLE001 - model failures can include private source text
+        raise ValueError("Local edit review failed. Check the semantic environment.") from None
+
+
 def printable(text):
     return "".join(ch if ch.isprintable() else ascii(ch)[1:-1] for ch in text)
 
 
 def context_for(report):
+    if report.get("mode") == "edit-review":
+        return {"Reader": "Context Clash " + VERSION, "Edit review": report["status"].replace("-", " "),
+                "Base commit": report["base_commit"], "Added or replaced lines": str(report["changed_line_count"]),
+                "Lines searched": str(len(report["queries"])), "Possible conflicts": str(len(report["candidates"])),
+                "Other related passages": str(len(report["related"]))}
     if "queries" in report:
         return {"Reader": "Context Clash " + VERSION, "Focus": report["focus"],
                 "Lookup": report["status"].replace("-", " "), "Base commit": report["base_commit"],
@@ -211,6 +231,16 @@ def print_text(report):
         for e in item["evidence"]:
             print(f"  {printable(e['path'])}:{e['line']}  {printable(e['text'])}")
         print(f"  Check: {printable(item['check'])}")
+    if report.get("mode") == "edit-review":
+        if report["related"]:
+            print("\nRelated passages for manual review. These may agree with the edit.")
+        for item in report["related"]:
+            a, b = item["evidence"]
+            print(f"  {printable(a['path'])}:{a['line']} → {printable(b['path'])}:{b['line']}"
+                  f"  {printable(b['text'])}")
+        for entry in report["queries"]:
+            if not entry["matches"]:
+                print(f"No close lookup match for {printable(entry['path'])}:{entry['line']}")
     if not pairs and "base_commit" not in report:
         print("Choose two readable files with overlapping scope, or use --pair.")
     for entry in report["skipped"]:
@@ -230,6 +260,8 @@ def main(argv=None):
                       help="with --semantic, look up the three closest instructions in other guides")
     mode.add_argument("--related-since", metavar="REV",
                       help="with --semantic, look up related passages for added or edited instruction lines")
+    mode.add_argument("--review-since", metavar="REV",
+                      help="with --semantic, flag possible conflicts on added or edited lines and show related passages")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     extra = parser.add_mutually_exclusive_group()
     extra.add_argument("--broad", action="store_true",
@@ -244,8 +276,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.pair and args.repository:
         parser.error("--pair takes two paths and no repository argument")
-    if (args.focus is not None or args.related_since is not None) and (not args.semantic or args.fail_on != "never"):
-        parser.error("Line lookup needs --semantic DIR and cannot act as a failure gate")
+    line_mode = any(arg is not None for arg in (args.focus, args.related_since, args.review_since))
+    if line_mode and (not args.semantic or args.fail_on != "never"):
+        parser.error("Line lookup and edit review need --semantic DIR and cannot act as a failure gate")
     root = args.repository or Path(".")
     changes = revision = None
     try:
@@ -266,7 +299,12 @@ def main(argv=None):
                 revision, paths = changed_paths(root, args.changed_since, with_revision=True)
                 changes = {p for p in paths if is_policy_path(p)}
             documents, skipped = discover_documents(root) if args.root_only else load_project(root)
-        if args.related_since is not None:
+        if args.review_since is not None:
+            from clash_inputs import changed_lines
+
+            revision, selected, omitted = changed_lines(root, args.review_since, documents)
+            report = review_edits(documents, skipped + omitted, revision, selected, semantic, root=root)
+        elif args.related_since is not None:
             from clash_changes import related_changes
             from clash_inputs import changed_lines
 
@@ -292,7 +330,8 @@ def main(argv=None):
                                     semantic=semantic)
         if args.html:
             from review_packet import write_packet
-            write_packet(args.html, documents, report["pairs"], report.get("matches", report.get("candidates")),
+            findings = report["matches"] if "matches" in report else report["candidates"] + report.get("related", [])
+            write_packet(args.html, documents, report["pairs"], findings,
                          skipped=report["skipped"], context=context_for(report))
     except (ValueError, OSError) as error:
         parser.error(printable(_reason(error)))

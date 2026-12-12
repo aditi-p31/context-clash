@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "context-clash"
+version = "0.3.0"
+description = "Compare coding-agent instructions offline and identify source lines worth reviewing."
+authors = [{ name = "Aditi Patodiya" }]
+license = "MIT"
+requires-python = ">=3.8"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/aditi-p31/context-clash"
+
+[project.scripts]
+context-clash = "context_clash_review:main"
+
+[tool.hatch.build]
+# Keep the source archive and wheel limited to the zipapp runtime and local hook.
+only-include = [
+    "context_clash_review.py",
+    "clash_markdown.py",
+    "clash_facts.py",
+    "clash_commands.py",
+    "clash_compare.py",
+    "clash_inputs.py",
+    "clash_paths.py",
+    "clash_contrast.py",
+    "clash_models.py",
+    "clash_semantic.py",
+    "clash_policies.py",
+    "clash_artifacts.py",
+    "clash_changes.py",
+    "review_packet.py",
+    "clash_precommit.py",
+]

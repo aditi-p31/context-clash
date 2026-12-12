@@ -1,0 +1,14 @@
+- id: context-clash
+  name: Review coding-agent instructions
+  language: python
+  entry: python -I -B -m clash_precommit
+  pass_filenames: false
+  verbose: true
+  files: |
+    (?ix)(?:^|/)(?:
+      (?:AGENTS|CLAUDE|GEMINI)\.md | \.cursorrules | package\.json |
+      \.github/copilot-instructions\.md |
+      \.github/instructions/(?:[^/]+/)*[^/]+\.instructions\.md |
+      \.claude/rules/(?:[^/]+/)*[^/]+\.md |
+      \.cursor/rules/(?:[^/]+/)*[^/]+\.mdc
+    )$

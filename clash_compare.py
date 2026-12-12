@@ -207,7 +207,7 @@ def _comparisons(topic, left, right):
                     yield a, b
 
 
-def compare(paths, left, right, manifests=None, explicit=False):
+def compare(paths, left, right, manifests=None, explicit=False, *, selected=None):
     if not explicit and not scopes_overlap(left.globs, right.globs, *paths):
         return []
     results, reported = [], set()
@@ -219,6 +219,10 @@ def compare(paths, left, right, manifests=None, explicit=False):
         topic, subject = key
         second = right.facts[key]
         for a, b in _comparisons(topic, first, second):
+            # Retain full context for compatible alternatives but select evidence
+            # before consolidating multiple differences under one rule.
+            if selected is not None and a.source.number not in selected[0] and b.source.number not in selected[1]:
+                continue
             found = difference(topic, a, b, paths, manifests)
             if not found:
                 continue
@@ -237,7 +241,7 @@ def compare(paths, left, right, manifests=None, explicit=False):
                 "evidence": [f.source.evidence(path) for path, f in zip(paths, (a, b))],
             })
             break
-    for rule, reason, check, a, b in path_rules(left, right):
+    for rule, reason, check, a, b in path_rules(left, right, selected):
         if rule == "protected-tracking" and any(
             item["rule"] == "file-type" and [e["line"] for e in item["evidence"]] == [a.number, b.number]
             for item in results

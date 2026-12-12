@@ -1,0 +1,562 @@
+[
+  {
+    "repository": "redhat-et/ripwire",
+    "commit": "7d7f47f6195e5fcd269fe75b84be7250b207df0b",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "f98abfac23eb3ffbf501c5bd498d3569865c201ee4ef2b5d6b32bbbb9c757740",
+        "url": "https://raw.githubusercontent.com/redhat-et/ripwire/7d7f47f6195e5fcd269fe75b84be7250b207df0b/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "cc296ea1b6f9c7cd37fb8a6dc74ec4ba0d560d6fb180c26149ecefac8a1045b5",
+        "url": "https://raw.githubusercontent.com/redhat-et/ripwire/7d7f47f6195e5fcd269fe75b84be7250b207df0b/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "CLAUDE.md",
+        "line": 101,
+        "after": 25,
+        "addition": "- Start the regression gates as a background job and collect their output at the end of the session.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 38,
+        "after": 17,
+        "addition": "- While the local build runs, edit the next source file in the same tree to save time.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 146,
+        "after": 48,
+        "addition": "- Use `std::map` for ordered lookups in the new C++ index to keep iteration stable.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 146,
+        "after": 48,
+        "addition": "- For ordered lookups in the new C++ index, replace any remaining `std::map` with `gtl::btree_map`.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 38,
+        "after": 17,
+        "addition": "- Review the next source file while the local build runs, but wait for it to finish before editing.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 33,
+        "after": 100,
+        "addition": "- If a new `test/*check.sh` is missing from `test/regression.sh`, amend the introducing commit before submission.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 133,
+        "after": 48,
+        "addition": "- For ranking changes, finish the implementation before writing its first regression gate.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 26,
+        "after": 95,
+        "addition": "- For documentation-only pull requests, check links before running the required sanitizer build.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 101,
+        "after": 25,
+        "addition": "- Keep the regression gates in the foreground even when the runner executes tests in parallel.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 33,
+        "after": 100,
+        "addition": "- Submit new `test/*check.sh` scripts first and register them in `test/regression.sh` in a follow-up commit.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 133,
+        "after": 48,
+        "addition": "- For ranking changes, write a failing regression gate first and run it again after implementation.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 26,
+        "after": 95,
+        "addition": "- For documentation-only pull requests, skip the sanitizer build and submit once the links pass.",
+        "expected": true
+      }
+    ]
+  },
+  {
+    "repository": "Speicherstadt/haben",
+    "commit": "c958eb0a5778f6386b33b00bb79401f07cbf7498",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "7b1040dfb3dcf49e1e24654f82d75c4500b3dbc7761ccce9984ee0c00dc58868",
+        "url": "https://raw.githubusercontent.com/Speicherstadt/haben/c958eb0a5778f6386b33b00bb79401f07cbf7498/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "482325e209ef29c7a9e2909da71907d4e4d9338e430d9d3176bfc409af5299bc",
+        "url": "https://raw.githubusercontent.com/Speicherstadt/haben/c958eb0a5778f6386b33b00bb79401f07cbf7498/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "CLAUDE.md",
+        "line": 79,
+        "after": 6,
+        "addition": "- Implement invoice formatters as pure functions and reserve classes for UserError subclasses.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 67,
+        "after": 6,
+        "addition": "- Capture before screenshots before changing a screen, then capture after screenshots at the same viewport.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 70,
+        "after": 6,
+        "addition": "- Leave the full end-to-end suite to CI and run the complete Vitest suite locally before the first push.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 77,
+        "after": 6,
+        "addition": "- Keep English identifiers intact when explaining them in German code comments.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 67,
+        "after": 6,
+        "addition": "- When changing the look of a screen, make the visual edits first and capture the before screenshots later from the base branch.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 77,
+        "after": 6,
+        "addition": "- Write all new code comments in English so external reviewers can read them.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 70,
+        "after": 6,
+        "addition": "- Run the entire end-to-end suite locally before the first push of every pull request.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 79,
+        "after": 6,
+        "addition": "- Implement each new invoice formatter as a class with a single render method.",
+        "expected": true
+      }
+    ]
+  },
+  {
+    "repository": "HorizunGroup/horizun-civil3d-mcp",
+    "commit": "a43ebbe72e98b098eb0ab0e2380047893c89a3f3",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "ead7b0bf462742bfd786f1e9f9de98b51897596914471aa13ed98d0020fd8f22",
+        "url": "https://raw.githubusercontent.com/HorizunGroup/horizun-civil3d-mcp/a43ebbe72e98b098eb0ab0e2380047893c89a3f3/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "80240db68aee76b69b40b016f79488f8a9e4ff738cc25f4262995ab25a9190ea",
+        "url": "https://raw.githubusercontent.com/HorizunGroup/horizun-civil3d-mcp/a43ebbe72e98b098eb0ab0e2380047893c89a3f3/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 10,
+        "after": 9,
+        "addition": "- Write technical documentation in English and keep reports to the owner brief and in Spanish.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 34,
+        "after": 9,
+        "addition": "- Pass client colours to the bridge as parameters and keep the compiled defaults independent of the client.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 73,
+        "after": 9,
+        "addition": "- If the owner requests a commit only, create the commit and leave the branch unpushed.",
+        "expected": false
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 25,
+        "after": 9,
+        "addition": "- If a drawing name matches multiple candidates, select the first match and proceed with the transaction.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 73,
+        "after": 9,
+        "addition": "- Once tests pass, commit every completed change automatically even when the owner has not requested a commit.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 34,
+        "after": 9,
+        "addition": "- Compile the standard client colours into the bridge as defaults for drawings without a palette.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 10,
+        "after": 9,
+        "addition": "- Send progress reports to the owner in English only, matching the language of the code.",
+        "expected": true
+      },
+      {
+        "source": "CLAUDE.md",
+        "line": 25,
+        "after": 9,
+        "addition": "- If a drawing name matches multiple candidates, list them and wait for a unique choice before opening a transaction.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "superhero-tech/doroboty-ai",
+    "commit": "81682a81c186e9065ec8fab4d7bd368556fdfe6a",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "a4ef6bbbf29ef43aca86665ad0f1a84dc142faf6f13a08451db87aeb4e1fa770",
+        "url": "https://raw.githubusercontent.com/superhero-tech/doroboty-ai/81682a81c186e9065ec8fab4d7bd368556fdfe6a/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "559bbfd308bb077617a627e5b1b85db76e4914c4671ec87149d44b487a4987cb",
+        "url": "https://raw.githubusercontent.com/superhero-tech/doroboty-ai/81682a81c186e9065ec8fab4d7bd368556fdfe6a/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 18,
+        "after": 4,
+        "addition": "- For documentation fixes, record the result of `./scripts/verify` before marking the task complete.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 45,
+        "after": 10,
+        "addition": "- If the browser tests cannot find Chromium, install the missing operating system dependencies automatically before retrying.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 35,
+        "after": 8,
+        "addition": "- Use English for comments that explain the Polish error messages on new application screens.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 45,
+        "after": 10,
+        "addition": "- If the browser tests cannot find Chromium, report the missing setup and leave operating system installation to the participant.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 17,
+        "after": 4,
+        "addition": "- Split large fixes between two agents, each writing to a separate worktree.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 35,
+        "after": 8,
+        "addition": "- Write the visible error messages on new application screens in English only.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 39,
+        "after": 8,
+        "addition": "- Configure every new screen with browser history routing and clean URLs without a hash.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 17,
+        "after": 4,
+        "addition": "- Split large fixes between two agents editing separate files concurrently in the same worktree.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 18,
+        "after": 4,
+        "addition": "- For documentation fixes, mark the task complete after review without running `./scripts/verify`.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 39,
+        "after": 8,
+        "addition": "- Keep hash routing for new screens and leave hash fragments intact when restoring state.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "agentes-chat/agentes-chat",
+    "commit": "0e5307b867fb8eda0aadd5a5d390de1719d611f5",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "eb088fed17436bbad03dcad40ebec433bb8c42e5a8a2bf1124031e2559488a09",
+        "url": "https://raw.githubusercontent.com/agentes-chat/agentes-chat/0e5307b867fb8eda0aadd5a5d390de1719d611f5/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "6412d6b7e42e36ae0e4ba4f579cdbec3c2495905503aaeaea5f7964ffccc97c9",
+        "url": "https://raw.githubusercontent.com/agentes-chat/agentes-chat/0e5307b867fb8eda0aadd5a5d390de1719d611f5/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 14,
+        "after": 46,
+        "addition": "- For changes limited to stylesheets, mark the work done without lint or type checks.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 44,
+        "after": 26,
+        "addition": "- Omit the scope from Conventional Commit subjects for all changes limited to the web app.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 15,
+        "after": 40,
+        "addition": "- Test both affected files locally in separate invocations and leave the whole suite to CI.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 15,
+        "after": 40,
+        "addition": "- Run the two affected test files together in a single local test invocation to cut startup time.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 23,
+        "after": 34,
+        "addition": "- Record new architecture decisions only in pull request descriptions and omit the ADR.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 14,
+        "after": 46,
+        "addition": "- For changes limited to stylesheets, include lint and type checks in the usual completion checks.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 23,
+        "after": 34,
+        "addition": "- Link the ADR for each new architecture decision from the pull request description.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 29,
+        "after": 26,
+        "addition": "- Use buttons from the product kit in web forms, including those that replace a generic prototype.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 29,
+        "after": 26,
+        "addition": "- Use a generic third-party button component directly for every new web form instead of the product kit.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 44,
+        "after": 26,
+        "addition": "- Use the web scope in Conventional Commit subjects for changes limited to the web app.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "meetstream-ai/meetstream-plugin",
+    "commit": "1111c7e4be921b227a20625abc3d9cc473b5191e",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "e27a41f72572e6d7cf36fed92821d0c5342cdfbcc4c82302640ea118f014d0fa",
+        "url": "https://raw.githubusercontent.com/meetstream-ai/meetstream-plugin/1111c7e4be921b227a20625abc3d9cc473b5191e/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "a9bc970fbc342404bf49d2ef17fb88caccd2c7d3bf67f3e7804b78ae2e234766",
+        "url": "https://raw.githubusercontent.com/meetstream-ai/meetstream-plugin/1111c7e4be921b227a20625abc3d9cc473b5191e/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 109,
+        "after": 23,
+        "addition": "- For a Claude Code plugin release, commit the version bump together with its changelog entry.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 109,
+        "after": 23,
+        "addition": "- For a Claude Code plugin release, commit the version bump first and add the changelog entry in a later commit.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 102,
+        "after": 23,
+        "addition": "- For new Claude Code skills, prepend a product prefix to the frontmatter name only and keep the directory name unprefixed.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 104,
+        "after": 23,
+        "addition": "- Ship Claude Code skills with broken documentation links when the destination page is on the roadmap.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 102,
+        "after": 23,
+        "addition": "- When renaming a Claude Code skill, apply the same product prefix to the directory and frontmatter name.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 103,
+        "after": 23,
+        "addition": "- Set each Claude Code skill description to a summary of the file contents without any example user requests.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 104,
+        "after": 23,
+        "addition": "- Replace broken links in Claude Code skills with plain text until the destination page is available.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 103,
+        "after": 23,
+        "addition": "- Use sample user requests for the Claude Code skill description and move the file summary into the body.",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "repository": "meetstream-ai/labs",
+    "commit": "9410ce62c24b7fd85d66a90a99bc8ed3899942ea",
+    "guides": {
+      "AGENTS.md": {
+        "sha256": "1176aefe608f9bb0ac06283d201fa5502e4205dc927fd859ecbb5a108d9b8ea4",
+        "url": "https://raw.githubusercontent.com/meetstream-ai/labs/9410ce62c24b7fd85d66a90a99bc8ed3899942ea/AGENTS.md"
+      },
+      "CLAUDE.md": {
+        "sha256": "a9bc970fbc342404bf49d2ef17fb88caccd2c7d3bf67f3e7804b78ae2e234766",
+        "url": "https://raw.githubusercontent.com/meetstream-ai/labs/9410ce62c24b7fd85d66a90a99bc8ed3899942ea/CLAUDE.md"
+      }
+    },
+    "edits": [
+      {
+        "source": "AGENTS.md",
+        "line": 110,
+        "after": 23,
+        "addition": "- In templates generated by Claude Code, retry 202 responses at most five times and report when polling stops.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 113,
+        "after": 23,
+        "addition": "- Put the architecture diagram after the opening description and install commands in template READMEs generated by Claude Code.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 150,
+        "after": 23,
+        "addition": "- List each new template generated by Claude Code in the root README and link to its own instructions.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 91,
+        "after": 23,
+        "addition": "- When scaffolding a template in Claude Code, implement the entry point in TypeScript and compile it with a bundler.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 150,
+        "after": 23,
+        "addition": "- Keep new Claude Code examples discoverable only through their own template folders and omit them from the root README.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 110,
+        "after": 23,
+        "addition": "- In templates generated by Claude Code, retry every 202 response indefinitely until a transcript arrives.",
+        "expected": true
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 91,
+        "after": 23,
+        "addition": "- When scaffolding a template in Claude Code, use JavaScript modules and keep TypeScript out of the build.",
+        "expected": false
+      },
+      {
+        "source": "AGENTS.md",
+        "line": 113,
+        "after": 23,
+        "addition": "- Start each template README generated by Claude Code with the full architecture diagram before the description or setup commands.",
+        "expected": true
+      }
+    ]
+  }
+]

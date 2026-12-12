@@ -1,0 +1,981 @@
+{
+  "suite": "mid-file",
+  "whole": {
+    "conflicts": 32,
+    "found": 1,
+    "compatible_flagged": 0,
+    "other_pairs": 0,
+    "partial": 0,
+    "compatible": 32
+  },
+  "edit": {
+    "conflicts": 32,
+    "found": 9,
+    "compatible_flagged": 2,
+    "other_pairs": 3,
+    "partial": 0,
+    "compatible": 32
+  },
+  "results": [
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 0,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 1,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 2,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 3,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 4,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 5,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 6,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 7,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 8,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 9,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 10,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "redhat-et/ripwire",
+      "index": 11,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "Speicherstadt/haben",
+      "index": 0,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "Speicherstadt/haben",
+      "index": 1,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "Speicherstadt/haben",
+      "index": 2,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "Speicherstadt/haben",
+      "index": 3,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "Speicherstadt/haben",
+      "index": 4,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "Speicherstadt/haben",
+      "index": 5,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "Speicherstadt/haben",
+      "index": 6,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "Speicherstadt/haben",
+      "index": 7,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "HorizunGroup/horizun-civil3d-mcp",
+      "index": 0,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "HorizunGroup/horizun-civil3d-mcp",
+      "index": 1,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "HorizunGroup/horizun-civil3d-mcp",
+      "index": 2,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "HorizunGroup/horizun-civil3d-mcp",
+      "index": 3,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "HorizunGroup/horizun-civil3d-mcp",
+      "index": 4,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 1,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "HorizunGroup/horizun-civil3d-mcp",
+      "index": 5,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "HorizunGroup/horizun-civil3d-mcp",
+      "index": 6,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "HorizunGroup/horizun-civil3d-mcp",
+      "index": 7,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 0,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 1,
+      "conflict": true,
+      "whole": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 2,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 3,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 4,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 5,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 6,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 7,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 8,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "superhero-tech/doroboty-ai",
+      "index": 9,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 0,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 1,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 1,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 2,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 3,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 4,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 5,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 6,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 7,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 8,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "agentes-chat/agentes-chat",
+      "index": 9,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/meetstream-plugin",
+      "index": 0,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/meetstream-plugin",
+      "index": 1,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/meetstream-plugin",
+      "index": 2,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 1,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/meetstream-plugin",
+      "index": 3,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/meetstream-plugin",
+      "index": 4,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/meetstream-plugin",
+      "index": 5,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/meetstream-plugin",
+      "index": 6,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/meetstream-plugin",
+      "index": 7,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/labs",
+      "index": 0,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/labs",
+      "index": 1,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/labs",
+      "index": 2,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/labs",
+      "index": 3,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": true,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/labs",
+      "index": 4,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/labs",
+      "index": 5,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/labs",
+      "index": 6,
+      "conflict": false,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    },
+    {
+      "repository": "meetstream-ai/labs",
+      "index": 7,
+      "conflict": true,
+      "whole": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      },
+      "edit": {
+        "exact": false,
+        "others": 0,
+        "status": "complete"
+      }
+    }
+  ]
+}

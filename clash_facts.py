@@ -273,12 +273,12 @@ def extract(p):
         yield "manager", subject, value, ""
 
 
-def parse_document(text, *, broad=False):
+def parse_document(text, *, broad=False, preferred=()):
     lines = text.splitlines()
     first, globs = front_matter(lines)
     by_task = {}
     truncated = False
-    seen = set()
+    seen = {}
     path_lines = []
     claims = []
     # Several sentences can share a physical line. Count a line only once
@@ -307,8 +307,13 @@ def parse_document(text, *, broad=False):
                 scope = scope_of(p)
             key = (kind, subject, value.casefold() if kind == "toolchain" else value, scope, directory)
             if key in seen:
+                # A repeated directive can be the line a maintainer just edited.
+                if p.number in preferred and seen[key] is not None:
+                    bucket, index = seen[key]
+                    if bucket[index].source.number not in preferred:
+                        bucket[index] = Fact(kind, subject, value, p, scope, directory)
                 continue
-            seen.add(key)
+            seen[key] = None
             if kind in {"mention", "replaced"}:
                 topic = "command"
             elif kind in {"universal", "exception"}:
@@ -321,6 +326,7 @@ def parse_document(text, *, broad=False):
             if len(bucket) >= 24:
                 truncated = True
                 continue
+            seen[key] = (bucket, len(bucket))
             bucket.append(Fact(kind, subject, value, p, scope, directory))
     path_policies = extract_paths(path_lines)
     return Document(globs, by_task, len(oversized),

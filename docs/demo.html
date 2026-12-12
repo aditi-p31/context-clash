@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Compare two coding-agent guides. See why Context Clash flags a missing npm script and sets aside an alias with the same definition.">
+<link rel="canonical" href="https://aditi-p31.github.io/context-clash/demo.html">
+<title>Can both test commands work? | Context Clash</title>
+<style>
+:root {
+  --ink:#172e32; --muted:#556569; --teal:#00695d; --line:#d4ddd8;
+  --wash:#e1f3ed; --paper:#fafaf7; --accent:#a03b17;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+main,.bar { max-width:1130px; margin:auto; padding:0 34px }
+header { border-bottom:1px solid var(--line) }
+.bar,nav,.brand,.file,.controls,.next,footer { display:flex; align-items:center; flex-wrap:wrap; gap:16px }
+.bar,.controls,.next,footer { justify-content:space-between }
+.bar { min-height:73px; padding-block:14px }
+.brand { font:bold 25px Georgia,serif; letter-spacing:-.7px; gap:12px }
+.mark { width:28px; height:25px; position:relative }
+.mark:before,.mark:after { position:absolute; content:""; width:15px; height:20px; border-radius:3px; border:2px solid var(--teal); transform:rotate(-10deg) }
+.mark:after { transform:rotate(10deg); background:var(--wash); top:2px; left:10px }
+nav { gap:24px }
+nav a { color:var(--ink); font-weight:550; font-size:14px; text-decoration:none }
+a { color:var(--teal); text-underline-offset:3px }
+a:hover { text-decoration:underline }
+h1,h2,p,pre,fieldset { margin:0 }
+h1 { font:normal clamp(34px,4vw,51px)/1.13 Georgia,serif; letter-spacing:-1.5px }
+h2 { font-size:20px; letter-spacing:-.45px; line-height:1.25 }
+.intro { margin:36px 0 24px }
+.intro p { margin-top:10px; color:var(--muted) }
+code,pre,.file { font-family:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace }
+code { font-size:.93em; overflow-wrap:anywhere }
+.panel { background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden }
+.pair,.comparison { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.pair { border-bottom:1px solid var(--line) }
+.guide,.manifest,.decision { padding:25px 28px; min-width:0 }
+.guide+.guide,.decision { border-left:1px solid var(--line) }
+.file { gap:10px; font-weight:600; font-size:15px; letter-spacing:0 }
+.file svg { width:17px; height:20px; stroke:var(--teal); stroke-width:1.5; fill:none }
+.line { color:var(--muted); font:normal 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+.guide p { margin-top:15px; line-height:1.8 }
+.guide code { padding:4px 5px; border-radius:4px; color:#00554a; background:var(--wash); white-space:nowrap }
+.guide b { font-weight:700 }
+fieldset { min-inline-size:0; padding:0; border:0 }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; border:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.controls { gap:12px }
+.switch { display:flex; align-items:center; padding:3px; border-radius:9px; background:#eff3ef }
+label { font-size:14px; font-weight:600; color:#405558; padding:7px 12px; cursor:pointer; border-radius:6px }
+label:hover { color:var(--teal); text-decoration:underline; text-underline-offset:3px }
+#original:checked ~ .comparison label[for=original],
+#alias:checked ~ .comparison label[for=alias] { background:white; color:var(--teal); box-shadow:0 1px 4px #172e3226,0 0 0 1px #c3d6ce }
+#original:focus-visible ~ .comparison label[for=original],
+#alias:focus-visible ~ .comparison label[for=alias],
+summary:focus-visible,a:focus-visible { outline:3px solid #d68755; outline-offset:3px }
+.manifest { background:#f7f9f6 }
+pre { margin:15px -8px 0; font-size:15px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2 }
+pre code { display:block; font-size:inherit; padding-inline:8px; min-height:10.2em }
+.key { color:#005f54 }
+.value { color:#71421e }
+mark { display:inline-block; color:inherit; background:#d6f1e5; border-radius:4px; max-width:100% }
+#original:checked ~ .comparison .added,
+#alias:checked ~ .comparison .missing,
+details[open] .question,details:not([open]) .close { display:none }
+.decision { display:flex; flex-direction:column; justify-content:center; align-items:flex-start; padding:26px 32px }
+summary { cursor:pointer; list-style:none; width:fit-content; border-radius:7px }
+summary::-webkit-details-marker { display:none }
+.question { display:block; font:normal 27px/1.23 Georgia,serif; letter-spacing:-.6px }
+.question small { display:block; color:var(--muted); margin:9px 0 18px; font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:normal }
+.action { display:inline-flex; gap:14px; align-items:center; color:white; background:var(--teal); border-radius:7px; font:600 15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:normal; text-decoration:none; padding:11px 17px }
+summary:hover .action,.action:hover { background:#004f46; text-decoration:none }
+.close { color:var(--teal); text-decoration:underline; text-underline-offset:3px; font-size:14px }
+.result { margin-top:16px }
+.result h2 { margin:7px 0 9px; font:normal 26px/1.18 Georgia,serif; letter-spacing:-.6px }
+.result p { font-size:15px; margin-top:8px }
+.result .label { font-size:12px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; color:var(--teal) }
+.missing .label { color:var(--accent) }
+.note,footer { color:var(--muted); font-size:14px }
+.note { padding:14px 28px; border-top:1px solid var(--line) }
+.next { margin:30px 0; gap:18px }
+.next p { color:var(--muted); font-size:15px; margin-top:8px }
+.next code { display:block; color:var(--ink); margin-top:7px; font-size:14px }
+footer { padding:18px 0 32px; border-top:1px solid var(--line) }
+@media(max-width:950px) {
+  main,.bar { padding-inline:18px }
+  .guide,.manifest,.decision,.note { padding:20px }
+  .bar { gap:10px }
+  nav { gap:15px }
+  pre { font-size:14px }
+}
+@media(max-width:760px) {
+  .intro { margin:24px 0 18px }
+  .pair,.comparison { grid-template-columns:minmax(0,1fr) }
+  .guide+.guide,.decision { border-left:none; border-top:1px solid var(--line) }
+  .guide { padding-block:15px }
+  .guide p { margin-top:7px }
+  .manifest { padding-block:15px }
+  .next { margin:24px 0 }
+  footer { gap:8px }
+}
+@media(max-width:500px) {
+  .bar { align-items:flex-start; flex-direction:column }
+  .guide,.manifest,.decision,.note { padding-inline:15px }
+  .controls { gap:9px }
+  .file { font-size:14px; gap:7px }
+  label { padding:8px 10px }
+  pre { margin-top:11px; font-size:clamp(12px,3.6vw,14px) }
+}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>Context Clash</div>
+  <nav aria-label="Main">
+    <a href="./index.html">Scorecard</a>
+    <a href="https://arxiv.org/abs/2612.00485">Paper ↗</a>
+    <a href="https://github.com/aditi-p31/context-clash">GitHub ↗</a>
+  </nav>
+</div></header>
+<main>
+  <div class="intro">
+    <h1>Can both test commands work?</h1>
+    <p>Two coding-agent guides describe the same UI tests in the same folder. Change one line in <code>package.json</code> to see how the review changes.</p>
+  </div>
+  <div class="panel">
+    <section aria-label="Instructions to compare" class="pair">
+      <div class="guide">
+        <h2 class="file"><svg viewBox="0 0 18 21" aria-hidden="true"><path d="M2 1h9l5 5v14H2zM11 1v5h5M5 10h8m-8 4h6"/></svg>AGENTS.md <span class="line">Line 3</span></h2>
+        <p>Run <code>npm run <b>test:ui</b></code> before opening a PR.</p>
+      </div>
+      <div class="guide">
+        <h2 class="file"><svg viewBox="0 0 18 21" aria-hidden="true"><path d="M2 1h9l5 5v14H2zM11 1v5h5M5 10h8m-8 4h6"/></svg>CLAUDE.md <span class="line">Line 5</span></h2>
+        <p>Run <code>npm run <b>ui-test</b></code> before opening a PR.</p>
+      </div>
+    </section>
+    <fieldset>
+      <legend class="sr-only">Choose a version of package.json</legend>
+      <input type="radio" name="version" class="sr-only" id="original" checked>
+      <input type="radio" name="version" class="sr-only" id="alias">
+      <div class="comparison">
+        <div class="manifest">
+          <div class="controls">
+            <h2 class="file"><svg viewBox="0 0 18 21" aria-hidden="true"><path d="M7 2C1 2 7 10 1 10.5 7 11 1 19 7 19M11 2C17 2 11 10 17 10.5 11 11 17 19 11 19"/></svg>package.json</h2>
+            <div class="switch">
+              <label for="original">Original</label>
+              <label for="alias">With alias</label>
+            </div>
+          </div>
+          <pre><code>{
+  <span class="key">"scripts"</span>: {
+    <span class="key">"test:ui"</span>: <span class="value">"playwright test"</span><span class="added">,
+<mark>    <span class="key">"ui-test"</span>: <span class="value">"playwright test"</span></mark></span>
+  }
+}</code></pre>
+        </div>
+        <div class="decision">
+          <details>
+            <summary>
+              <span class="question">Would you edit a guide?
+                <small>Look for each command’s script name in the package.</small>
+                <span class="action">Reveal decision <span aria-hidden="true">↓</span></span>
+              </span>
+              <span class="close">Hide decision ↑</span>
+            </summary>
+            <div aria-live="polite" aria-atomic="true" class="result">
+              <div class="missing">
+                <p class="label">Review · script-name</p>
+                <h2>CLAUDE.md names a missing script</h2>
+                <p>Only <code>test:ui</code> exists. The command on line 5 asks npm for <code>ui-test</code>, which this package doesn’t define.</p>
+                <p>If <code>test:ui</code> is the intended suite, change line 5 to use <code>npm run test:ui</code>. Switch to <strong>With alias</strong> to try a different fix.</p>
+              </div>
+              <div class="added">
+                <p class="label">Matching scripts · No finding</p>
+                <h2>Both names point to the same test</h2>
+                <p>Both scripts say <code>playwright test</code>. There are no pre- or post-test hooks here, so the checker records the match and sets this pair aside.</p>
+                <p>Keep both instructions in this example. In a real project, check whether a wrapper or environment variable changes what runs.</p>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </fieldset>
+    <p class="note">This demo shows two synthetic examples checked with the local tool. It reads no files, runs no commands and uploads nothing.</p>
+  </div>
+  <section class="next" aria-labelledby="local">
+    <div>
+      <h2 id="local">Review your own guides</h2>
+      <p>Download <strong>context-clash-review.pyz</strong> and run it locally with Python 3.8 or later.</p>
+      <code>python3 context-clash-review.pyz /path/to/project --html review.html</code>
+    </div>
+    <a class="action" href="https://github.com/aditi-p31/context-clash/releases/latest">Get the checker <span aria-hidden="true">↗</span></a>
+  </section>
+  <footer>
+    <span>Keep review reports private. They contain text from your guides.</span>
+    <a href="https://github.com/aditi-p31/context-clash/issues/new?template=review-outcome.md">Share feedback with a public example ↗</a>
+  </footer>
+</main>
+</body>
+</html>

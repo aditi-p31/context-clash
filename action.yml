@@ -1,0 +1,40 @@
+name: Context Clash
+description: Compare coding-agent instructions offline and summarize possible conflicts without quoting the guides.
+author: Aditi Patodiya
+
+inputs:
+  fail-on:
+    description: "Use never for advisory review, strong for direct matches or any for all findings."
+    required: false
+    default: never
+
+outputs:
+  status:
+    description: "Scan coverage (complete, incomplete or no-comparable-pairs)."
+    value: ${{ steps.review.outputs.status }}
+  files:
+    description: Number of instruction files read.
+    value: ${{ steps.review.outputs.files }}
+  pairs:
+    description: Number of file pairs compared.
+    value: ${{ steps.review.outputs.pairs }}
+  candidates:
+    description: Number of possible conflicts.
+    value: ${{ steps.review.outputs.candidates }}
+  strong:
+    description: Number of strong matches.
+    value: ${{ steps.review.outputs.strong }}
+  skipped:
+    description: Number of scan limitations reported.
+    value: ${{ steps.review.outputs.skipped }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compare instruction files
+      id: review
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        CLASH_FAIL_ON: ${{ inputs.fail-on }}
+      run: python3 -I -S -B "$GITHUB_ACTION_PATH/scripts/action_review.py"
