@@ -49,6 +49,11 @@ section {margin-top:2rem;padding-top:1.3rem;border-top:1px solid #bacbc4}
 .evidence a {font-weight:600;font-size:.88rem}
 pre {white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;font:.88rem/1.6 ui-monospace,monospace}
 .evidence pre {margin:.45rem 0}
+.coverage {border-left:4px solid #307387}
+.coverage .tag {color:#27576a;letter-spacing:.035em}
+.coverage h3 {margin:.3rem 0}
+.coverage .row {justify-content:flex-start;gap:.4rem}
+.coverage a {font-size:.92rem}
 article {background:white}
 article h3 {background:#edf3ef;padding:.7rem 1rem;font-size:.93rem}
 article pre {padding:.95rem}
@@ -79,7 +84,7 @@ def source_panel(stream, path, text, pane, highlighted):
     stream.write("</pre></article>")
 
 
-def overview(stream, documents, pairs, flagged, matches, skipped, context):
+def overview(stream, documents, pairs, flagged, matches, skipped, context, coverage):
     lookup = context and "Focus" in context
     editing = context and "Edit review" in context
     if editing:
@@ -98,6 +103,10 @@ def overview(stream, documents, pairs, flagged, matches, skipped, context):
         guidance = ("Provide two readable instruction files to start a comparison."
                     if len(documents) < 2 else
                     "No pair met the selection criteria. Check the file list and any filters.")
+    elif not flagged and coverage:
+        title = "Review guide coverage"
+        guidance = ("No conflict candidates surfaced. Check which guides each tool loads and "
+                    "where project instructions will survive an update. A scan can miss conflicts.")
     elif not flagged:
         title = "No rule matches"
         guidance = "The scanner can miss conflicts. Check the instructions for the same task in both files."
@@ -134,6 +143,36 @@ def overview(stream, documents, pairs, flagged, matches, skipped, context):
     stream.write('<p class="muted">Check this local report for private information before sharing.</p>')
 
 
+def coverage_section(stream, notes, anchors):
+    """Link loading advice and managed ranges to the original local sources."""
+    stream.write('<section id="coverage"><h2>Guide coverage</h2>'
+                 '<p>These advisory notes describe the files on disk. Tool settings can change what loads. '
+                 'Notes never affect the conflict count.</p>')
+    for i, note in enumerate(notes):
+        if i == 6:
+            stream.write(f'<details class="box"><summary>More coverage notes ({len(notes) - i})</summary>')
+        path, start = note["path"], note["line"]
+        label = "Next.js markers" if note["kind"] == "nextjs-marker" else (
+            "Managed block" if start else "Guide loading")
+        stream.write(f'<div class="box coverage"><span class="tag">{label}</span>'
+                     f'<h3>{escape(note["message"])}</h3><div class="row">')
+        anchor = anchors[path]
+        location = escape(path)
+        if start is not None:
+            anchor += f"-{start}"
+            location += f":{start}"
+            if note.get("end_line", start) > start:
+                location += f'–{note["end_line"]}'
+        stream.write(f'<a href="#{anchor}">{location}</a>')
+        if note.get("target"):
+            other = note["target"]
+            stream.write(f' → <a href="#{anchors[other]}">{escape(other)}</a>')
+        stream.write(f'</div><p>{escape(note["check"])}</p></div>')
+    if len(notes) > 6:
+        stream.write('</details>')
+    stream.write('</section>')
+
+
 def finding_card(stream, match, panes, excerpts):
     strong = match.get("confidence") == "strong"
     label = "Strong match" if strong else "Review scope"
@@ -160,7 +199,7 @@ def finding_card(stream, match, panes, excerpts):
     stream.write("</div>")
 
 
-def write_packet(output_path, documents, pairs, findings, *, skipped=(), context=None):
+def write_packet(output_path, documents, pairs, findings, *, skipped=(), context=None, coverage=()):
     """Create a new HTML file. Fragment links use generated IDs and verified line numbers."""
     output_path = Path(output_path)
     if output_path.suffix.lower() not in {".html", ".htm"}:
@@ -179,6 +218,21 @@ def write_packet(output_path, documents, pairs, findings, *, skipped=(), context
             if type(number) is not int or number < 1:
                 raise ValueError("Evidence needs a positive line number.")
             marked[item["path"]].add(number)
+    note_files = set()
+    note_lines = defaultdict(set)
+    for note in coverage:
+        path, start = note["path"], note["line"]
+        if path not in documents or (note.get("target") and note["target"] not in documents):
+            raise ValueError("Coverage notes must refer to a scanned file.")
+        note_files.add(path)
+        if note.get("target"):
+            note_files.add(note["target"])
+        if start is not None:
+            end = note.get("end_line", start)
+            if type(start) is not int or type(end) is not int or not 1 <= start <= end:
+                raise ValueError("Invalid coverage line range.")
+            note_lines[path].update((start, end))
+            marked[path].update((start, end))
     # Quote the actual source line, including any Markdown or inline comment.
     excerpts = {}
     for path, numbers in marked.items():
@@ -206,7 +260,14 @@ def write_packet(output_path, documents, pairs, findings, *, skipped=(), context
     shared = len(pairs) > 12 or sum(len(documents[p]) for pair in pairs for p in pair) > 512_000
     # A filtered review may read extra files that never entered a comparison.
     compared = {path for pair in pairs for path in pair}
-    sources = {path: f"file-{n}" for n, path in enumerate(documents, 1) if path in compared}
+    sources = {path: f"file-{n}" for n, path in enumerate(documents, 1) if path in compared or path in note_files}
+    anchors = dict(sources) if shared else {}
+    if not shared:
+        for i, pair in enumerate(pairs, 1):
+            for n, path in enumerate(pair):
+                anchors.setdefault(path, f"p{i}-{n}")
+        for path in note_files - compared:
+            anchors[path] = sources[path]
     # The report embeds private guide text. Never create a world-readable
     # file, even briefly, or follow an existing output link.
     def private_output(name, flags):
@@ -220,7 +281,9 @@ def write_packet(output_path, documents, pairs, findings, *, skipped=(), context
                      f"<title>Context Clash · Instruction review</title><style>{STYLE}</style></head>"
                      '<body><main id="top"><header><b>Context Clash</b>'
                      '<span class="tag">Local instruction review</span></header>')
-        overview(stream, documents, pairs, flagged, len(findings), skipped, context)
+        overview(stream, documents, pairs, flagged, len(findings), skipped, context, coverage)
+        if coverage:
+            coverage_section(stream, coverage, anchors)
         if flagged:
             heading = "Related file pairs" if context and "Focus" in context else "Flagged file pairs"
             if editing:
@@ -268,13 +331,15 @@ def write_packet(output_path, documents, pairs, findings, *, skipped=(), context
                     stream.write(f'<a href="#{sources[path]}">Read {escape(path)}</a>')
                 else:
                     numbers = {e["line"] for m in matches for e in m["evidence"] if e["path"] == path}
-                    source_panel(stream, path, documents[path], panes[path], numbers)
+                    source_panel(stream, path, documents[path], panes[path], numbers | note_lines[path])
             stream.write("</div></section>" if matches else "</div></details>")
         if flagged < len(pairs):
             stream.write("</section>")
-        if shared:
+        if shared or note_files - compared:
             stream.write('<section><h2>Source files</h2>')
             for path, pane in sources.items():
+                if not shared and path in compared:
+                    continue
                 stream.write('<div class="row sources"><a href="#top">Back to summary ↑</a></div>')
                 source_panel(stream, path, documents[path], pane, marked[path])
             stream.write("</section>")

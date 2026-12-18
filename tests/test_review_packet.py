@@ -1,7 +1,7 @@
-from html.parser import HTMLParser
-from pathlib import Path
 import tempfile
 import unittest
+from html.parser import HTMLParser
+from pathlib import Path
 
 from context_clash_review import scan_documents
 from review_packet import write_packet

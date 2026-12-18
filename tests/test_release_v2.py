@@ -50,6 +50,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(set(archive.namelist()), {
                     "__main__.py", "LICENSE", "context_clash_review.py", "review_packet.py",
                     "clash_commands.py", "clash_inputs.py", "clash_markdown.py",
+                    "clash_generated.py", "clash_loading.py",
                     "clash_compare.py", "clash_facts.py", "clash_paths.py", "clash_contrast.py",
                     "clash_models.py", "clash_semantic.py", "clash_policies.py", "clash_artifacts.py", "clash_changes.py",
                 })

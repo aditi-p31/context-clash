@@ -146,6 +146,29 @@ class EditTests(unittest.TestCase):
                 cli.main(["--review-since", "HEAD", *flags])
 
     @unittest.skipUnless(shutil.which("git"), "requires Git")
+    def test_import_deletion_only_reports_loss_of_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cli, "semantic_reviewer", return_value=self.reviewer):
+            root = Path(tmp).resolve()
+            guide = root / "CLAUDE.md"
+            guide.write_text("@AGENTS.md\nRun checks.\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("Use pnpm only.\n", encoding="utf-8")
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+            for cmd in (["init", "-q"], ["add", "."],
+                        ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                         "commit", "-qm", "Initial"]):
+                subprocess.run(["git", *cmd], cwd=root, env=env, check=True, timeout=15)
+            guide.write_text("Run checks.\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()) as stream:
+                self.assertEqual(cli.main([str(root), "--review-since", "HEAD", "--semantic", "local",
+                                           "--format", "json", "--html", str(root / "report.html")]), 0)
+                report = json.loads(stream.getvalue())
+            self.assertEqual(report["changed_line_count"], 0)
+            self.assertEqual(report["candidates"], [])
+            self.assertIn("claude-no-import", [item["kind"] for item in report["coverage_notes"]])
+            self.assertIn("No import of AGENTS.md", (root / "report.html").read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(shutil.which("git"), "requires Git")
     def test_git_cli_links_real_lines_and_keeps_alternatives_folded(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(cli, "semantic_reviewer", return_value=self.reviewer):
             base = Path(tmp).resolve()

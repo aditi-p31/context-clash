@@ -8,6 +8,7 @@ from pathlib import Path
 
 from clash_compare import PackageEvidence, compare
 from clash_facts import parse_document
+from clash_generated import generated_notes
 from clash_inputs import (
     MAX_BYTES,
     _read,
@@ -17,9 +18,10 @@ from clash_inputs import (
     load_pair,
     load_project,
 )
+from clash_loading import loading_notes
 from clash_markdown import related_directories, scopes_overlap
 
-VERSION = "0.3.1.dev1"
+VERSION = "0.4.0"
 __all__ = ["MAX_BYTES", "VERSION", "discover_documents", "main", "review_edits", "review_pair", "scan_documents"]
 MAX_ALERTS = 2_000
 MAX_SEMANTIC_PAIRS = 128
@@ -88,8 +90,10 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
                             "(16,384 characters for prose, 4,096 for words and structured lines)"})
         if doc.truncated:
             partial.append({"path": name, "reason": "too many directives, review this file manually"})
+    # Deleting an import can change coverage without adding any line to score.
+    changed_for_scoring = set(edits) if edits is not None else changes
     for a, b in combinations(documents, 2):
-        if changes is not None and not changes.intersection((a, b)):
+        if changed_for_scoring is not None and not changed_for_scoring.intersection((a, b)):
             continue
         left, right = parsed[a], parsed[b]
         if not explicit and (not related_directories(a, b)
@@ -121,10 +125,23 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
         state = "no-policy-changes"
     if partial:
         state = "incomplete"
+    # --pair flattens potentially unrelated paths, so co-location is unknown.
+    # A change to a wrapper can expose an unchanged generated block. Use the
+    # entire scanned guide graph for interpretation and scope the output last.
+    generated = generated_notes(documents)
+    imports = []
+    routes = [] if explicit else loading_notes(documents, changes=changes, generated=generated, resolved=imports)
+    if changes is not None:
+        relevant = set(changes)
+        for item in routes + imports:
+            relevant.update((item["path"], item["target"]))
+        generated = [note for note in generated if note["path"] in relevant]
+    coverage = generated + routes
     report = {
         "version": VERSION, "status": state,
         "files": list(documents), "pairs": pairs, "pairs_reviewed": len(pairs),
         "excluded_by_scope": excluded, "candidates": results, "skipped": partial,
+        "coverage_notes": coverage, "guide_imports": imports,
         "matching_scripts": sorted(manifests.aliases) if manifests else [],
         "broad": broad,
         "files_with_signals": [p for p, info in parsed.items() if info.facts or info.path_policies or info.claims],
@@ -141,11 +158,12 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
     return report
 
 
-def review_edits(documents, skipped, revision, selected, semantic, *, root=None):
+def review_edits(documents, skipped, revision, selected, semantic, *, root=None, changed=None):
     """Review added and replaced lines using the current guides for context."""
     from clash_changes import combine_review, related_changes
 
-    scan = scan_documents(documents, skipped, root=root, changes=set(selected), edits=selected,
+    scan = scan_documents(documents, skipped, root=root, changes=set(selected) if changed is None else changed,
+                          edits=selected,
                           revision=revision, semantic=semantic)
     try:
         lookup = related_changes(documents, [], revision, selected, semantic.models)
@@ -174,7 +192,7 @@ def context_for(report):
                 "Lookup": report["status"].replace("-", " "),
                 "Pairs excluded by scope": str(report["excluded_by_scope"])}
     context = {"Reader": "Context Clash " + VERSION, "Scan": report["status"].replace("-", " "),
-               "Files with recognized instructions": f'{len(report["files_with_signals"])} of {len(report["files"])}',
+               "Files with conflict-check signals": f'{len(report["files_with_signals"])} of {len(report["files"])}',
                "Pairs excluded by scope": str(report["excluded_by_scope"])}
     if report["matching_scripts"]:
         context["Script matches set aside"] = " ".join(report["matching_scripts"])
@@ -185,9 +203,18 @@ def context_for(report):
         context["Local semantic review"] = (
             f'{stats["pairs_scanned"]} file pairs, {stats["passage_pairs_scored"]} passage comparisons, '
             f'{stats["suggestions"]} suggestions. Verify scope and exceptions.')
-    unmatched = [p for p in report["files"] if p not in report["files_with_signals"]]
+    managed = {note["path"] for note in report.get("coverage_notes", ()) if note["kind"] == "nextjs-generated"}
+    wrappers = {entry["path"] for entry in report.get("guide_imports", ()) if entry["wrapper"]}
+    reviewed = set(report.get("changed_policies", report["files"]))
+    for item in report.get("coverage_notes", []) + report.get("guide_imports", []):
+        reviewed.update((item["path"], item["target"]))
+    unmatched = [p for p in report["files"] if p in reviewed and p not in report["files_with_signals"]
+                 and p not in managed | wrappers]
     if unmatched:
         context["No recognized instructions, check manually"] = ", ".join(unmatched)
+    manual = sorted(managed.difference(report["files_with_signals"]))
+    if manual:
+        context["Managed files requiring manual instruction review"] = ", ".join(manual)
     if "base_commit" in report:
         context["Change base"] = report["base_commit"]
         context["Changed policies"] = ", ".join(report["changed_policies"]) or "None"
@@ -231,6 +258,22 @@ def print_text(report):
         for e in item["evidence"]:
             print(f"  {printable(e['path'])}:{e['line']}  {printable(e['text'])}")
         print(f"  Check: {printable(item['check'])}")
+    notes = report.get("coverage_notes", ())
+    for entry in report.get("guide_imports", ()):
+        print(f"Import found: {printable(entry['path'])} → {printable(entry['target'])}")
+    if notes:
+        unit = "note" if len(notes) == 1 else "notes"
+        print(f"\nGuide coverage ({len(notes)} advisory {unit}). Static checks of the files on disk.")
+        for note in notes:
+            location = printable(note["path"])
+            if note["line"] is not None:
+                location += f":{note['line']}"
+                if note.get("end_line") and note["end_line"] != note["line"]:
+                    location += f"–{note['end_line']}"
+            if note.get("target"):
+                location += " → " + printable(note["target"])
+            print(f"  {location}  {printable(note['message'])}")
+            print(f"    {printable(note['check'])}")
     if report.get("mode") == "edit-review":
         if report["related"]:
             print("\nRelated passages for manual review. These may agree with the edit.")
@@ -302,8 +345,9 @@ def main(argv=None):
         if args.review_since is not None:
             from clash_inputs import changed_lines
 
-            revision, selected, omitted = changed_lines(root, args.review_since, documents)
-            report = review_edits(documents, skipped + omitted, revision, selected, semantic, root=root)
+            revision, selected, omitted, affected = changed_lines(root, args.review_since, documents, with_paths=True)
+            report = review_edits(documents, skipped + omitted, revision, selected, semantic, root=root,
+                                  changed=affected)
         elif args.related_since is not None:
             from clash_changes import related_changes
             from clash_inputs import changed_lines
@@ -331,8 +375,12 @@ def main(argv=None):
         if args.html:
             from review_packet import write_packet
             findings = report["matches"] if "matches" in report else report["candidates"] + report.get("related", [])
+            context = context_for(report)
+            if report.get("guide_imports"):
+                context["Imports found"] = ", ".join(f"{i['path']} → {i['target']}" for i in report["guide_imports"])
             write_packet(args.html, documents, report["pairs"], findings,
-                         skipped=report["skipped"], context=context_for(report))
+                         skipped=report["skipped"], context=context,
+                         coverage=report.get("coverage_notes", ()))
     except (ValueError, OSError) as error:
         parser.error(printable(_reason(error)))
     if args.format == "json":

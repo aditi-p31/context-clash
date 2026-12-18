@@ -321,8 +321,8 @@ def _new_lines(patch, text, budget):
     return selected
 
 
-def changed_lines(root, base, documents):
-    """Return current line numbers for changed instruction files only."""
+def changed_lines(root, base, documents, *, with_paths=False):
+    """Return edited line numbers and optionally all affected guides, including deletions."""
     git = _git_reader(root)
     commit, tracked, untracked = _changed_files(git, base)
     changes = sorted(path for path in tracked | untracked if is_policy_path(path))
@@ -356,4 +356,6 @@ def changed_lines(root, base, documents):
                 budget -= len(numbers)
         except ValueError as error:
             skipped.append({"path": path, "reason": str(error)})
+    if with_paths:
+        return commit, selected, skipped, set(changes[:MAX_FILES])
     return commit, selected, skipped

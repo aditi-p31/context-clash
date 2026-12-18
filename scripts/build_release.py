@@ -15,11 +15,12 @@ def main():
                             "clash_commands.py", "clash_compare.py", "clash_inputs.py", "clash_paths.py",
                             "clash_contrast.py", "clash_models.py", "clash_semantic.py",
                             "clash_policies.py", "clash_artifacts.py", "clash_changes.py",
+                            "clash_generated.py", "clash_loading.py",
                             "review_packet.py", "LICENSE")}
     modules["__main__.py"] = b"from context_clash_review import main\nraise SystemExit(main())\n"
     with ZipFile(args.output, "x") as out:
         for name, data in modules.items():
-            entry = ZipInfo(name, (2026, 12, 11, 0, 0, 0))
+            entry = ZipInfo(name, (2026, 12, 17, 0, 0, 0))
             entry.external_attr = 0o100644 << 16
             out.writestr(entry, data, compress_type=ZIP_DEFLATED)
 

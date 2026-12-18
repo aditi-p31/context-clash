@@ -1,12 +1,14 @@
 """Exercise the composite's isolated Python process with a separate, untrusted checkout."""
 
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ACTION = Path(__file__).resolve().parents[1]
 
@@ -54,12 +56,13 @@ class ActionTests(unittest.TestCase):
         self.assertIn("default: never", manifest)
         commands = [line.strip() for line in manifest.splitlines() if line.strip().startswith("run:")]
         self.assertEqual(commands, ['run: python3 -I -S -B "$GITHUB_ACTION_PATH/scripts/action_review.py"'])
-        for name in ("status", "files", "pairs", "candidates", "strong", "skipped"):
+        for name in ("status", "files", "pairs", "candidates", "strong", "coverage_notes", "skipped"):
             self.assertIn("value: ${{ steps.review.outputs." + name + " }}", manifest)
 
     def test_uses_trusted_modules_and_never_runs_checkout_or_git(self):
         trap = "from pathlib import Path\nPath('executed').touch()\nraise RuntimeError('private')\n"
         for name in ("sitecustomize.py", "context_clash_review.py", "clash_inputs.py", "json.py",
+                     "clash_generated.py", "clash_loading.py",
                      "scripts/action_review.py"):
             self.put(name, trap)
         self.put("git", "#!/bin/sh\ntouch executed\nexit 1\n").chmod(0o755)
@@ -70,6 +73,7 @@ class ActionTests(unittest.TestCase):
         before = set(self.project.rglob("*"))
         self.assertEqual(self.review(), {
             "status": "complete", "files": "2", "pairs": "1", "strong": "1", "candidates": "1", "skipped": "0",
+            "coverage_notes": "2",
         })
         self.assertIn("`AGENTS.md:3`", self.markdown)
         self.assertIn("`CLAUDE.md:1`", self.markdown)
@@ -105,11 +109,55 @@ class ActionTests(unittest.TestCase):
         self.put("server/CLAUDE.md", "Use Node.js 22.")
         result = self.review()
         self.assertEqual(result["status"], "no-comparable-pairs")
+        self.assertEqual(result["coverage_notes"], "0")
         self.assertIn("No comparison was possible", self.markdown)
         self.assertEqual(self.review("strong", code=2), result)
         self.put("GEMINI.md", "Document the change.")
         complete = self.review("any")
         self.assertEqual((complete["status"], complete["candidates"]), ("complete", "0"))
+
+    def test_coverage_is_advisory_even_when_gating_on_any_conflict(self):
+        self.put("web app/AGENTS.md", "# App\n<!-- BEGIN:nextjs-agent-rules -->\n"
+                 "Read the bundled docs canary first.\n<!-- END:nextjs-agent-rules -->\n")
+        self.put("web app/CLAUDE.md", "Review the diagrams.\n")
+        counts = self.review("any")
+        self.assertEqual((counts["coverage_notes"], counts["candidates"], counts["skipped"]), ("3", "0", "0"))
+        self.assertIn("3 coverage notes", self.log)
+        self.assertIn("`web app/AGENTS.md:2-4`", self.markdown)
+        self.assertIn("`web app/CLAUDE.md`", self.markdown)
+        self.assertIn("No AGENTS.md import", self.markdown)
+        self.assertIn("Codex does not load", self.markdown)
+        self.assertIn("Next.js", self.markdown)
+        self.assertNotIn("canary", self.log + self.markdown)
+        self.assertNotIn("web app", self.log)
+        self.assertEqual(self.review("strong"), counts)
+        self.put("web app/CLAUDE.md", "@AGENTS.md\n")
+        self.assertEqual(self.review("any")["coverage_notes"], "1")
+        self.assertNotIn("No AGENTS.md import", self.markdown)
+        self.assertNotIn("Codex does not load", self.markdown)
+
+    def test_coverage_withholds_unsafe_names_and_import_targets(self):
+        self.put("ui`|![canary](url)/AGENTS.md", "<!-- BEGIN:nextjs-agent-rules -->\nRead the guide.\n")
+        self.put("ui`|![canary](url)/CLAUDE.md", "@docs/canary.md\n")
+        self.assertEqual(self.review()["coverage_notes"], "3")
+        self.assertIn("`path withheld:1`", self.markdown)
+        self.assertIn("could not be traced", self.markdown)
+        self.assertIn("opening and closing", self.markdown)
+        self.assertNotIn("canary", self.markdown + self.log)
+
+    def test_summary_does_not_render_unknown_kind_or_arbitrary_note_fields(self):
+        with patch.object(sys, "path", sys.path.copy()):
+            summary = runpy.run_path(str(ACTION / "scripts/action_review.py"))["summary"]
+        note = {"kind": "nextjs-generated", "path": "AGENTS.md", "line": 1,
+                "target": "canary.md", "check": "canary", "message": "canary", "end_line": "canary"}
+        notes = [note, dict(note, kind="canary", line="canary")] + [note] * 9
+        counts = {"status": "complete", "files": 2, "pairs": 1, "candidates": 0,
+                  "strong": 0, "coverage_notes": len(notes)}
+        markdown = summary({"coverage_notes": notes}, counts)
+        self.assertNotIn("canary", markdown)
+        self.assertEqual(markdown.count("Next.js can rewrite"), 9)
+        self.assertIn("Review this guide locally", markdown)
+        self.assertIn("Showing the first 10 coverage notes", markdown)
 
     def test_partial_scan_keeps_valid_results_and_does_not_follow_links(self):
         self.put("AGENTS.md", "Use Node.js 20.")

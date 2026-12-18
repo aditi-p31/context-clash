@@ -4,7 +4,7 @@ author: Aditi Patodiya
 
 inputs:
   fail-on:
-    description: "Use never for advisory review, strong for direct matches or any for all findings."
+    description: "Use never for advisory review, strong for direct matches or any for all conflict candidates."
     required: false
     default: never
 
@@ -24,6 +24,9 @@ outputs:
   strong:
     description: Number of strong matches.
     value: ${{ steps.review.outputs.strong }}
+  coverage_notes:
+    description: Number of advisory notes about guide loading and generated sections.
+    value: ${{ steps.review.outputs.coverage_notes }}
   skipped:
     description: Number of scan limitations reported.
     value: ${{ steps.review.outputs.skipped }}

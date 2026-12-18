@@ -1,10 +1,11 @@
 # Context Clash
 
-**[Try the interactive demo](https://aditi-p31.github.io/context-clash/demo.html)** · **[Download v0.3.0](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.3.0/downloads/v0.3.0/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.3.0) · [Evaluation](benchmarks/evaluation-v0.3.0.md)
+**[Try the interactive demo](https://aditi-p31.github.io/context-clash/demo.html)** · **[Download v0.4.0](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0) · [Conflict evaluation](benchmarks/evaluation-v0.3.0.md)
 
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
-- **Review a project** with the [offline checker](downloads/v0.3.0/context-clash-review.pyz) or [download an example report](downloads/v0.3.0/context-clash-demo.html).
+- **Review a project** with the [offline checker](downloads/v0.4.0/context-clash-review.pyz) or [download an example report](downloads/v0.4.0/context-clash-demo.html).
+- **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
 - **Add it to a team workflow** with the [GitHub Action](docs/action.md) or [CLI and pre-commit hook](docs/install.md). Both integrations are advisory by default and omit guide text from their output.
 - **Evaluate a detector** with the [interactive scorecard](https://aditi-p31.github.io/context-clash/). Compare your predictions against three published baselines on 149 held-out file pairs. The CSV stays in your browser.
@@ -15,7 +16,7 @@ In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independen
 
 ## Review a repository
 
-Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.3.0/downloads/v0.3.0/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
+Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
 
 ```sh
 python3 context-clash-review.pyz /path/to/project --html review.html
@@ -23,11 +24,31 @@ python3 context-clash-review.pyz /path/to/project --html review.html
 
 Open `review.html`. Select a finding, read both source lines, then check whether the same person or tool must follow both instructions under the same conditions. A repository may require separate test commands for mobile and server code. If both commands apply to the same task, check whether they are aliases or whether one guide is stale.
 
-**Keep the output private.** A report includes full text from compared guides. Terminal output and JSON can include entire source lines, including inline comments. Discovery can include Git-ignored guides. HTML reports are created with owner-only permissions on POSIX systems. Use a new filename for each HTML export. Avoid uploading reports or printing them to public CI logs for private projects.
+**Keep the output private.** A report can include full text from compared guides and files linked from coverage notes. Terminal output and JSON can include entire source lines, including inline comments. Discovery can include Git-ignored guides. HTML reports are created with owner-only permissions on POSIX systems. Use a new filename for each HTML export. Avoid uploading reports or printing them to public CI logs for private projects.
+
+### Check which guides load
+
+Your project gains a new `AGENTS.md`. Will Claude Code read it alongside `CLAUDE.md`? Where can you put a shared rule so the next framework update leaves it alone?
+
+Try the [two-file example](examples/guide-coverage) from a checkout. The regular offline scan includes these checks.
+
+```sh
+python3 context_clash_review.py examples/guide-coverage --html guides.html
+```
+
+The [example report](https://aditi-p31.github.io/context-clash/guide-coverage.html) flags a Next.js block on lines 1–5 and two possible gaps in guide loading. To share a rule, put it outside the managed block in `AGENTS.md`. If Claude Code should see that guide too, add `@AGENTS.md` on its own line in the adjacent `CLAUDE.md` and verify with `/memory`. A Markdown link alone does not import the guide. Tool-specific rules can stay where they are.
+
+**How to read the notes**
+
+- For `AGENTS.md` alongside `CLAUDE.md` or `.claude/CLAUDE.md`, the checker looks for [Claude Code imports](https://code.claude.com/docs/en/memory) through up to four hops in scanned guides. An unresolved import leaves coverage uncertain. [Codex](https://developers.openai.com/codex/guides/agents-md) uses its own discovery rules. Overrides, settings and other sources can change what either tool sees.
+- The checker identifies [Next.js markers](https://nextjs.org/docs/app/guides/ai-agents) for agent rules, feedback, upgrade reminders and the legacy docs index in `AGENTS.md`. It reports ranges and incomplete markers. Check the project configuration before assuming that a particular section will be refreshed.
+- The scan reads files on disk. It never starts a client or follows an import outside the scanned guides. `--changed-since` and `--review-since` include relevant coverage notes. `--pair` checks markers but makes no assumptions about the files' original locations. Standalone line lookups focus on related text.
+
+In JSON, `coverage_notes` contains the advice and `guide_imports` lists imports the checker could trace. An import-only wrapper can be useful even when it has no instructions of its own. These notes stay separate from `candidates` and never fail a conflict check.
 
 ### Look up a line or compare meaning
 
-Suppose one guide tells a developer to keep closed accounts for recovery. Another says to erase the account record on confirmation. [See the comparison](downloads/v0.3.0/semantic-review.html) or [open a line lookup](downloads/v0.3.0/line-lookup.html) from the [example project](examples/semantic).
+Suppose one guide tells a developer to keep closed accounts for recovery. Another says to erase the account record on confirmation. [See the comparison](downloads/v0.4.0/semantic-review.html) or [open a line lookup](downloads/v0.4.0/line-lookup.html) from the [example project](examples/semantic).
 
 For a change to a specific rule, start with `--focus`. Select a guide relative to the project root and a one-based line number. You get up to three related lines from other guides, including rules that agree. These are places to check when editing. Lookup cannot fail a build on a match.
 
@@ -39,7 +60,7 @@ For a wider review, omit `--focus`. The checker runs the rules and adds possible
 python3.12 -m venv .venv-semantic
 .venv-semantic/bin/python -m pip install -r requirements-semantic.txt
 PY=.venv-semantic/bin/python
-APP=downloads/v0.3.0/context-clash-review.pyz
+APP=downloads/v0.4.0/context-clash-review.pyz
 MODELS="$HOME/.context-clash-models"
 "$PY" -I "$APP" --setup-semantic "$MODELS"
 ```
@@ -69,7 +90,7 @@ After the [one-time setup](#look-up-a-line-or-compare-meaning), run this from th
 
 Line lookup searches the first 24 eligible changed lines. It includes new, non-ignored guides and skips headings, blank lines and deleted text. A removed guide is reported as unavailable. Check the status for incomplete reviews. Both line-based change modes are advisory and reject `--fail-on strong` and `--fail-on any`.
 
-**Long guides in the [0.3.1 development preview](downloads/v0.3.1.dev1/context-clash-review.pyz).** An edit near the end of a guide can now lead you to the corresponding policy in a second file. The preview selects edited lines before filling the lookup budget. When another guide has more than 512 snippets, shared words help select which passages to compare. A paraphrase can still be missed. Check the `queries` array in the JSON report to see exactly which lines were searched. An `incomplete` result still calls for manual review, even if a useful match appears first.
+**Long guides.** The checker prioritizes edited lines before filling the lookup budget, so even an edit near the end of a guide can lead you to the corresponding policy in a second file. When another guide has more than 512 snippets, shared words help select which passages to compare. A paraphrase can still be missed. Check the `queries` array in the JSON report to see exactly which lines were searched. An `incomplete` result still calls for manual review, even if a useful match appears first.
 
 ### Try the rule examples
 
@@ -107,7 +128,7 @@ The reader uses simple `globs`, `paths` and `applyTo` selectors, headings, Markd
 - **Semantic** marks text selected by two local models. [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) retrieves passages about a similar task. [DeBERTa](https://huggingface.co/cross-encoder/nli-deberta-v3-small) checks for contradiction in both directions. JSON includes diagnostic scores. Neither score estimates the probability of a project conflict.
 - **Related** appears only with `--broad`. The checker adds at most one pair of related passages where the default rules found nothing. This can surface paraphrases and compatible instructions alike.
 
-The default exit status is `0` for a completed review, including one with findings. `--fail-on strong` returns `1` on strong matches, and `--fail-on any` returns `1` on any suggestion. Input errors, an incomplete scan, a failed export or a full scan with no comparable pair return `2`. A changed-file scan with no applicable comparisons can exit `0`. Inspect the status and the list of skipped inputs. Each tier identifies the kind of evidence behind the finding.
+The default exit status is `0` for a completed review, including one with findings. `--fail-on strong` returns `1` on strong matches, and `--fail-on any` returns `1` on any conflict candidate. Guide coverage notes never trigger either setting. Input errors, an incomplete scan, a failed export or a full scan with no comparable pair return `2`. A changed-file scan with no applicable comparisons can exit `0`. Inspect the status and the list of skipped inputs. Each tier identifies the kind of evidence behind the finding.
 
 The scanner reads up to 1 MiB per guide, 8 MiB of guide text overall, 128 guides, 250,000 directory entries and 2,000 findings. It accepts ordinary paragraphs up to 16,384 characters, with a 4,096-character limit for structured lines and individual words. A complete scan can still exclude quoted, conditional or oversized sentences. Source links preserve the original line number.
 

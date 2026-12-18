@@ -18,11 +18,12 @@ def main():
         return 2
 
     candidates = report["candidates"]
+    coverage_notes = len(report["coverage_notes"])
     strong = sum(item["confidence"] == "strong" for item in candidates)
     print(f"Context Clash {report['status']}. Guides read: {len(documents)}. "
           f"Pairs compared: {report['pairs_reviewed']}. Candidates: {len(candidates)} "
-          f"({strong} strong). Scan limitations: {len(report['skipped'])}.")
-    if candidates or report["status"] != "complete":
+          f"({strong} strong). Coverage notes: {coverage_notes}. Scan limitations: {len(report['skipped'])}.")
+    if candidates or coverage_notes or report["status"] != "complete":
         print("For details, run 'context-clash .' in a private terminal.")
     return 0
 

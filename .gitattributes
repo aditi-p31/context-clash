@@ -1,3 +1,4 @@
 # Preserve the standalone archive bytes and the HTML's preformatted line numbers.
 downloads/**/*.pyz binary
 downloads/**/*.html text eol=lf whitespace=-blank-at-eol
+docs/guide-coverage.html text eol=lf whitespace=-blank-at-eol

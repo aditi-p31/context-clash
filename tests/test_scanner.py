@@ -5,8 +5,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from context_clash_review import MAX_BYTES, discover_documents, review_pair, scan_documents
-
+from context_clash_review import (
+    MAX_BYTES,
+    discover_documents,
+    review_pair,
+    scan_documents,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 

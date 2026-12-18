@@ -15,6 +15,14 @@ from clash_inputs import _check_links, load_project
 from context_clash_review import scan_documents
 
 LIMIT = 10
+# Never render note messages, checks, import targets or unknown kind strings.
+COVERAGE_GUIDANCE = {
+    "nextjs-generated": "Next.js can rewrite this block. Keep project rules outside its markers.",
+    "nextjs-marker": "Inspect the Next.js opening and closing markers before editing this section.",
+    "claude-no-import": "No AGENTS.md import found. Check shared rules with `/memory` in Claude Code.",
+    "claude-import-unresolved": "An import could not be traced. Check `/memory` in Claude Code.",
+    "codex-no-auto-load": "Codex does not load CLAUDE.md by default. Check whether shared rules belong in AGENTS.md.",
+}
 
 
 def reference(evidence):
@@ -24,7 +32,12 @@ def reference(evidence):
     if (not re.fullmatch(r"[a-zA-Z0-9_./ -]{1,180}", path)
             or path.startswith("/") or ".." in path.split("/")):
         path = "path withheld"
-    return f"`{path}:{evidence['line']}`"
+    line, end = evidence.get("line"), evidence.get("end_line")
+    if type(line) is int and line > 0:
+        path += f":{line}"
+        if type(end) is int and end > line:
+            path += f"-{end}"
+    return f"`{path}`"
 
 
 def quantity(value, noun):
@@ -37,7 +50,8 @@ def summary(report, counts):
         "",
         (f"**{counts['status'].replace('-', ' ').capitalize()}** · "
         f"{quantity(counts['files'], 'guide')} · {quantity(counts['pairs'], 'pair')} compared · "
-        f"{quantity(counts['candidates'], 'candidate')} ({counts['strong']} strong)"),
+        f"{quantity(counts['candidates'], 'candidate')} ({counts['strong']} strong) · "
+        f"{quantity(counts['coverage_notes'], 'coverage note')}"),
     ]
     if counts["status"] == "incomplete":
         lines.extend(["", (f"**Partial results.** The scanner reported {quantity(counts['skipped'], 'limitation')}. "
@@ -54,6 +68,13 @@ def summary(report, counts):
                          f"{reference(a)} | {reference(b)} |")
         if counts["candidates"] > LIMIT:
             lines.extend(["", f"Showing the first {LIMIT} candidates. Run locally for the rest."])
+    if counts["coverage_notes"]:
+        lines.extend(["", "### Coverage notes (advisory)", "", "| Guide | What to check |", "| --- | --- |"])
+        for note in report["coverage_notes"][:LIMIT]:
+            guidance = COVERAGE_GUIDANCE.get(note["kind"], "Review this guide locally for coverage details.")
+            lines.append(f"| {reference(note)} | {guidance} |")
+        if counts["coverage_notes"] > LIMIT:
+            lines.extend(["", f"Showing the first {LIMIT} coverage notes. Run locally for the rest."])
     lines.extend(["", ("This review covers the checkout, including unchanged guides. "
                   "Check scope and exceptions manually. A quiet scan can miss conflicts."), ""])
     return "\n".join(lines)
@@ -94,12 +115,14 @@ def main():
         "pairs": report["pairs_reviewed"],
         "candidates": len(candidates),
         "strong": sum(item["confidence"] == "strong" for item in candidates),
+        "coverage_notes": len(report["coverage_notes"]),
         "skipped": len(report["skipped"]),
     }
     append_runner_file("GITHUB_STEP_SUMMARY", summary(report, counts), workspace)
     append_runner_file("GITHUB_OUTPUT", "".join(f"{k}={v}\n" for k, v in counts.items()), workspace)
     print(f"Context Clash {counts['status']}. Compared {quantity(counts['pairs'], 'pair')}. "
-          f"Found {quantity(counts['candidates'], 'candidate')} ({counts['strong']} strong).")
+          f"Found {quantity(counts['candidates'], 'candidate')} ({counts['strong']} strong). "
+          f"{quantity(counts['coverage_notes'], 'coverage note')}.")
     if gate == "never":
         return 0
     if counts["status"] != "complete":
