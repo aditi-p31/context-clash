@@ -4,6 +4,7 @@ import os
 import re
 import stat
 import sys
+from collections import Counter
 from pathlib import Path
 
 # The composite launches this script with -I -S -B. Only add the trusted
@@ -13,6 +14,7 @@ sys.path.insert(0, str(ACTION))
 
 from clash_inputs import _check_links, load_project
 from context_clash_review import scan_documents
+from scripts.action_evidence import EvidenceUnavailable, observations
 
 LIMIT = 10
 # Never render note messages, checks, import targets or unknown kind strings.
@@ -44,6 +46,88 @@ def quantity(value, noun):
     return f"{value} {noun}" + ("" if value == 1 else "s")
 
 
+def snapshot_paths(workspace):
+    """Accept two sibling directories, never a revision or a path inside the PR."""
+    project = os.environ.get("CLASH_PROJECT_PATH", "")
+    base = os.environ.get("CLASH_BASE_PATH", "")
+    if not project and not base:
+        return workspace, None
+    for name in (project, base):
+        if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}", name):
+            raise ValueError("expected two simple directory names")
+        path = workspace / name
+        _check_links(path)
+        if not path.is_dir():
+            raise ValueError("missing checkout")
+    if (workspace / project).samefile(workspace / base):
+        raise ValueError("checkouts must be distinct")
+    return workspace / project, workspace / base
+
+
+def identity(item, documents):
+    """Compare the scanner's evidence privately. Never emit this key or its hash."""
+    if "evidence" in item:
+        # The verification step can change on a package.json-only edit.
+        lines = tuple((e["path"], e["section"], e["text"]) for e in item["evidence"])
+        return item["rule"], item["confidence"], item["reason"], item["check"], lines, item["_context"]
+    # Loading gaps are about routes, even when the wrapper or a target changes.
+    # Managed ranges can change internally or simply shift down the page.
+    block = ()
+    if item["line"] is not None:
+        lines = documents[item["path"]].splitlines()
+        block = tuple(lines[item["line"] - 1:item["end_line"]])
+    return item["kind"], item["path"], item["target"], item["check"], block
+
+
+def compare_snapshots(current, documents, base_path, project):
+    """Keep only unmatched current findings, or show all when coverage is partial."""
+    previous, skipped = load_project(base_path)
+    base = scan_documents(previous, skipped, root=base_path)
+    issue = "partial-scan"
+    if "incomplete" not in (base["status"], current["status"]):
+        # Validate the proposal first. A broken base must not mask an
+        # ambiguous manifest that suppressed a proposal finding.
+        expanded = []
+        for report, files, root in ((current, documents, project), (base, previous, base_path)):
+            try:
+                expanded.append(observations(report, files, root))
+            except EvidenceUnavailable as error:
+                issue = str(error)
+                if report is current and issue == "invalid-manifest":
+                    # The released scanner tolerates duplicate JSON keys.
+                    # Recheck without trusting any aliases on this incomplete
+                    # proposal. Do not treat the resulting hints as a delta.
+                    current["candidates"] = scan_documents(documents, [])["candidates"]
+                report["skipped"].append({"path": ".", "reason": issue})
+                report["status"] = "incomplete"
+                break
+        else:
+            current["candidates"], base["candidates"] = expanded
+    counts = {"base_status": base["status"], "base_skipped": len(base["skipped"]),
+              "base_files": len(previous), "base_pairs": base["pairs_reviewed"]}
+    if "incomplete" in (base["status"], current["status"]):
+        counts["comparison"] = "unavailable"
+        counts["comparison_issue"] = issue
+        current["status"] = "incomplete"
+        return counts
+    counts["comparison"] = "compared"
+    counts["lost_pairs"] = len(set(map(tuple, base["pairs"])) - set(map(tuple, current["pairs"])))
+    for field in ("candidates", "coverage_notes"):
+        # Match once per occurrence, preserving the scanner's confidence order.
+        remaining = Counter(identity(item, previous) for item in base[field])
+        added = []
+        for item in current[field]:
+            key = identity(item, documents)
+            if remaining[key]:
+                remaining[key] -= 1
+            else:
+                added.append(item)
+        counts["unchanged_" + field] = len(current[field]) - len(added)
+        counts["absent_" + field] = sum(remaining.values())
+        current[field] = added
+    return counts
+
+
 def summary(report, counts):
     lines = [
         "## Context Clash",
@@ -53,6 +137,32 @@ def summary(report, counts):
         f"{quantity(counts['candidates'], 'candidate')} ({counts['strong']} strong) · "
         f"{quantity(counts['coverage_notes'], 'coverage note')}"),
     ]
+    comparison = counts.get("comparison")
+    if comparison == "compared":
+        lines.extend(["", "**New or changed findings only.** Both snapshots were scanned in full.",
+                      f"The base scan compared {quantity(counts['base_pairs'], 'pair')} across "
+                      f"{quantity(counts['base_files'], 'guide')}. "
+                      f"Unchanged findings include {quantity(counts['unchanged_candidates'], 'candidate')} and "
+                      f"{quantity(counts['unchanged_coverage_notes'], 'coverage note')}."])
+        if counts["absent_candidates"] or counts["absent_coverage_notes"]:
+            lines.append(f"The proposal no longer shows {quantity(counts['absent_candidates'], 'candidate')} and "
+                         f"{quantity(counts['absent_coverage_notes'], 'coverage note')}. "
+                         "Removed guides and changes of scope can also hide earlier findings.")
+        if not counts["base_pairs"]:
+            lines.extend(["", "**No comparable base pair.** Confirm the base checkout. "
+                          "Every proposal conflict is being reviewed."])
+        if counts["lost_pairs"]:
+            lines.extend(["", f"**Check lost coverage.** The scanner could no longer compare "
+                          f"{quantity(counts['lost_pairs'], 'base pair')}. "
+                          "Check deletions, renames and scope changes."])
+    elif comparison == "unavailable":
+        lines.extend(["", "**Comparison unavailable.** Showing all observed proposal findings. "
+                      f"The base scan was {counts['base_status']} "
+                      f"({quantity(counts['base_skipped'], 'limitation')})."])
+        if counts["comparison_issue"] == "invalid-manifest":
+            lines.append("Check that the relevant package.json files are readable and contain valid scripts.")
+        elif counts["comparison_issue"] == "evidence-limit":
+            lines.append("Too many matches or checks. Compare smaller, corresponding project directories.")
     if counts["status"] == "incomplete":
         lines.extend(["", (f"**Partial results.** The scanner reported {quantity(counts['skipped'], 'limitation')}. "
                       "Check skipped files or size limits in a private local scan.")])
@@ -75,8 +185,8 @@ def summary(report, counts):
             lines.append(f"| {reference(note)} | {guidance} |")
         if counts["coverage_notes"] > LIMIT:
             lines.extend(["", f"Showing the first {LIMIT} coverage notes. Run locally for the rest."])
-    lines.extend(["", ("This review covers the checkout, including unchanged guides. "
-                  "Check scope and exceptions manually. A quiet scan can miss conflicts."), ""])
+    scope = "" if comparison else "This review covers the checkout, including unchanged guides. "
+    lines.extend(["", scope + "Check scope and exceptions manually. A quiet scan can miss conflicts.", ""])
     return "\n".join(lines)
 
 
@@ -106,8 +216,15 @@ def main():
     if (not workspace.is_absolute() or ".." in workspace.parts or workspace == ACTION
             or workspace in ACTION.parents or ACTION in workspace.parents):
         raise ValueError("use a separate checkout")
-    documents, skipped = load_project(workspace)
-    report = scan_documents(documents, skipped, root=workspace)
+    try:
+        project, base = snapshot_paths(workspace)
+    except (OSError, ValueError):
+        print("Cannot compare checkouts. Set both base-path and project-path to distinct, "
+              "existing workspace directories without links, or leave both empty.", file=sys.stderr)
+        return 2
+    documents, skipped = load_project(project)
+    report = scan_documents(documents, skipped, root=project)
+    extra = compare_snapshots(report, documents, base, project) if base is not None else {}
     candidates = report["candidates"]
     counts = {
         "status": report["status"],
@@ -116,18 +233,29 @@ def main():
         "candidates": len(candidates),
         "strong": sum(item["confidence"] == "strong" for item in candidates),
         "coverage_notes": len(report["coverage_notes"]),
-        "skipped": len(report["skipped"]),
+        "skipped": len(report["skipped"]) + extra.get("base_skipped", 0),
+        **extra,
     }
     append_runner_file("GITHUB_STEP_SUMMARY", summary(report, counts), workspace)
     append_runner_file("GITHUB_OUTPUT", "".join(f"{k}={v}\n" for k, v in counts.items()), workspace)
+    if base is not None:
+        print("New or changed findings only." if extra["comparison"] == "compared" else
+              "Comparison unavailable. Showing all observed proposal findings.")
     print(f"Context Clash {counts['status']}. Compared {quantity(counts['pairs'], 'pair')}. "
           f"Found {quantity(counts['candidates'], 'candidate')} ({counts['strong']} strong). "
           f"{quantity(counts['coverage_notes'], 'coverage note')}.")
     if gate == "never":
         return 0
     if counts["status"] != "complete":
+        print("Cannot enforce the conflict threshold. Check scan coverage and the checkout paths.",
+              file=sys.stderr)
         return 2
-    return int(bool(counts["strong"] if gate == "strong" else candidates))
+    blocking = counts["strong"] if gate == "strong" else counts["candidates"]
+    if blocking:
+        print(f"The fail-on {gate} threshold was reached. Review both cited lines in the job summary.",
+              file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

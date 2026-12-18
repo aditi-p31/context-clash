@@ -53,17 +53,149 @@ class ActionTests(unittest.TestCase):
         manifest = (ACTION / "action.yml").read_text(encoding="utf-8")
         self.assertIn("working-directory: ${{ github.action_path }}", manifest)
         self.assertIn("CLASH_FAIL_ON: ${{ inputs.fail-on }}", manifest)
+        self.assertIn("CLASH_PROJECT_PATH: ${{ inputs.project-path }}", manifest)
+        self.assertIn("CLASH_BASE_PATH: ${{ inputs.base-path }}", manifest)
         self.assertIn("default: never", manifest)
         commands = [line.strip() for line in manifest.splitlines() if line.strip().startswith("run:")]
         self.assertEqual(commands, ['run: python3 -I -S -B "$GITHUB_ACTION_PATH/scripts/action_review.py"'])
-        for name in ("status", "files", "pairs", "candidates", "strong", "coverage_notes", "skipped"):
+        for name in ("status", "files", "pairs", "candidates", "strong", "coverage_notes", "skipped",
+                     "comparison", "comparison_issue", "base_status", "base_files", "base_pairs", "lost_pairs",
+                     "base_skipped", "unchanged_candidates",
+                     "absent_candidates", "unchanged_coverage_notes", "absent_coverage_notes"):
             self.assertIn("value: ${{ steps.review.outputs." + name + " }}", manifest)
+
+    def paired(self, gate="never", code=0):
+        return self.review(gate, code, CLASH_BASE_PATH="base", CLASH_PROJECT_PATH="proposal")
+
+    def guides(self, folder, left="Use Node.js 18.", right="Use Node.js 20."):
+        self.put(folder + "/AGENTS.md", left)
+        self.put(folder + "/CLAUDE.md", right)
+
+    def test_shifted_lines_do_not_reopen_a_finding_but_edits_do(self):
+        self.guides("base")
+        self.guides("proposal", "\n\nUse Node.js 18.")
+        same = self.paired("any")
+        self.assertEqual(same["comparison"], "compared")
+        self.assertEqual((same["unchanged_candidates"], same["unchanged_coverage_notes"]), ("1", "2"))
+        self.assertEqual((same["candidates"], same["coverage_notes"], same["absent_candidates"]), ("0", "0", "0"))
+        self.assertNotIn("runtime-version", self.markdown)
+        self.put("proposal/CLAUDE.md", "Use Node.js 22.")
+        changed = self.paired("any", code=1)
+        self.assertEqual((changed["candidates"], changed["absent_candidates"]), ("1", "1"))
+        self.assertIn("AGENTS.md:3", self.markdown)
+        self.assertIn("New or changed", self.markdown)
+        self.assertEqual(self.paired("strong"), changed)
+
+    def test_prior_strong_findings_do_not_fail_the_comparison(self):
+        for folder in ("base", "proposal"):
+            self.guides(folder, "Run `python -m pytest`.", "Never run `python -m pytest`.")
+        self.assertEqual(self.paired("strong")["strong"], "0")
+        self.put("proposal/GEMINI.md", "Run `python -m pytest`.")
+        self.assertEqual(self.paired("strong", code=1)["strong"], "1")
+
+    def test_manifest_only_changes_can_raise_update_or_retire_a_finding(self):
+        for folder in ("base", "proposal"):
+            self.guides(folder, "Run `npm run test:ui` before submitting a change.",
+                        "Run `npm run ui-test` for the interface tests.")
+        aliases = '{"scripts":{"test:ui":"private", "ui-test":"private"}}'
+        missing = '{"scripts":{"test:ui":"private"}}'
+        self.put("base/package.json", aliases)
+        self.put("proposal/package.json", missing)
+        self.assertEqual(self.paired()["candidates"], "1")
+        self.assertIn("script-name", self.markdown)
+        self.put("base/package.json", '{"scripts":{"ui-test":"other"}}')
+        result = self.paired()
+        self.assertEqual((result["candidates"], result["absent_candidates"]), ("1", "1"))
+        self.assertNotIn("private", self.markdown + self.log)
+        self.put("proposal/package.json", aliases)
+        result = self.paired("any")
+        self.assertEqual((result["candidates"], result["absent_candidates"]), ("0", "1"))
+
+    def test_changed_loading_and_managed_sections_stay_advisory(self):
+        block = "<!-- BEGIN:nextjs-agent-rules -->\nPrivate text\n<!-- END:nextjs-agent-rules -->"
+        self.guides("base", block, "@AGENTS.md\n")
+        self.guides("proposal", "\n" + block, "@AGENTS.md\n")
+        result = self.paired("any")
+        self.assertEqual((result["coverage_notes"], result["unchanged_coverage_notes"]), ("0", "1"))
+        self.put("proposal/AGENTS.md", "\n" + block.replace("Private", "canary"))
+        changed = self.paired("any")
+        self.assertEqual((changed["coverage_notes"], changed["absent_coverage_notes"]), ("1", "1"))
+        self.assertIn("AGENTS.md:2-4", self.markdown)
+        self.assertNotIn("canary", self.markdown + self.log)
+        self.put("proposal/CLAUDE.md", "# Instructions\n")
+        self.assertEqual(self.paired("any")["coverage_notes"], "2")
+        self.assertIn("No AGENTS.md import", self.markdown)
+        self.assertEqual(self.paired("any")["candidates"], "0")
+
+    def test_deleted_intermediate_guide_exposes_loading_gap(self):
+        for folder in ("base", "proposal"):
+            self.guides(folder, "Read the testing policy.", "@GEMINI.md\n")
+        self.put("base/GEMINI.md", "@AGENTS.md\n")
+        result = self.paired("any")
+        self.assertEqual(result["unchanged_coverage_notes"], "0")
+        self.assertIn("could not be traced", self.markdown)
+        self.assertNotIn("GEMINI.md", self.markdown)
+
+    def test_empty_base_then_loss_of_last_pair(self):
+        (self.project / "base").mkdir()
+        self.guides("proposal")
+        result = self.paired("any", code=1)
+        self.assertEqual((result["base_status"], result["candidates"]), ("no-comparable-pairs", "1"))
+        self.assertIn("No comparable base pair", self.markdown)
+        self.guides("base")
+        (self.project / "proposal/CLAUDE.md").unlink()
+        result = self.paired("strong", code=2)
+        self.assertEqual((result["status"], result["absent_candidates"]), ("no-comparable-pairs", "1"))
+        self.assertIn("Removed guides", self.markdown)
+
+    def test_incomplete_snapshot_disables_filter_on_either_side(self):
+        self.guides("base")
+        self.guides("proposal")
+        for folder in ("base", "proposal"):
+            with self.subTest(folder=folder):
+                invalid = self.put(folder + "/GEMINI.md", "private\0")
+                result = self.paired()
+                self.assertEqual((result["status"], result["comparison"]), ("incomplete", "unavailable"))
+                self.assertEqual((result["candidates"], result["skipped"]), ("1", "1"))
+                self.assertEqual(result["base_skipped"], "1" if folder == "base" else "0")
+                self.assertEqual(result["comparison_issue"], "partial-scan")
+                self.assertNotIn("absent_candidates", result)
+                self.assertIn("Comparison unavailable", self.markdown)
+                self.assertIn("runtime-version", self.markdown)
+                self.assertEqual(self.paired("any", code=2), result)
+                invalid.unlink()
+
+    def test_snapshot_inputs_are_one_pair_of_disjoint_real_directories(self):
+        self.guides("base")
+        self.guides("proposal")
+        (self.project / "linked").symlink_to(self.project / "base")
+        for left, right in [("base", ""), ("", "proposal"), ("base", "base"), ("linked", "proposal"),
+                            (str(self.project / "base"), "proposal"), ("base", "proposal/.."),
+                            ("..", "proposal"), ("missing", "proposal"), ("base", "canary\n")]:
+            with self.subTest(paths=(left, right)):
+                self.assertEqual(self.review(code=2, CLASH_BASE_PATH=left, CLASH_PROJECT_PATH=right), {})
+                self.assertNotIn("canary", self.log)
+                self.assertIn("base-path and project-path", self.log)
+                self.assertFalse(self.markdown)
+
+    def test_both_snapshots_are_only_read_as_data(self):
+        for folder in ("base", "proposal"):
+            self.put(folder + "/context_clash_review.py", "raise RuntimeError('canary')")
+            self.put(folder + "/sitecustomize.py", "raise RuntimeError('canary')")
+            self.put(folder + "/package.json", '{"scripts":{"test":"touch executed"}}')
+        self.guides("base", "Run `python -m pytest`.", "Read the manual.")
+        self.guides("proposal", "# canary\nRun `python -m pytest`.", "Never run `python -m pytest`.")
+        before = set(self.project.rglob("*"))
+        self.assertEqual(self.paired()["strong"], "1")
+        self.assertEqual(set(self.project.rglob("*")), before)
+        for hidden in ("canary", "pytest", "executed", "proposal/", "base/"):
+            self.assertNotIn(hidden, self.markdown + self.log)
 
     def test_uses_trusted_modules_and_never_runs_checkout_or_git(self):
         trap = "from pathlib import Path\nPath('executed').touch()\nraise RuntimeError('private')\n"
         for name in ("sitecustomize.py", "context_clash_review.py", "clash_inputs.py", "json.py",
                      "clash_generated.py", "clash_loading.py",
-                     "scripts/action_review.py"):
+                     "scripts/action_evidence.py", "scripts/action_review.py"):
             self.put(name, trap)
         self.put("git", "#!/bin/sh\ntouch executed\nexit 1\n").chmod(0o755)
         self.put(".git/config", "[core]\n fsmonitor = touch executed\n")
@@ -204,3 +336,145 @@ class ActionTests(unittest.TestCase):
                 self.assertEqual(self.review(code=2, **{key: str(path)}), {})
                 self.assertIn("could not finish", self.log)
                 self.assertEqual(file.read_text(encoding="utf-8"), "original")
+
+    def test_later_strong_instruction_survives_an_unchanged_group_example(self):
+        example = "## Linux\n```sh\nnpm ci\n```"
+        ban = "## Linux\nNever run `npm ci`.\n## Windows\nNever run `npm ci`."
+        self.guides("base", example, ban)
+        self.guides("proposal", example + "\n## Windows\nRun `npm ci`.", ban)
+        result = self.paired("strong", code=1)
+        self.assertEqual((result["unchanged_candidates"], result["candidates"], result["strong"]),
+                         ("1", "1", "1"))
+        self.assertIn("AGENTS.md:6", self.markdown)
+        self.assertIn("CLAUDE.md:4", self.markdown)
+        self.assertNotIn("AGENTS.md:3", self.markdown)
+        self.assertIn("fail-on strong", self.log)
+        self.assertNotIn("npm ci", self.log + self.markdown)
+
+    def test_edited_and_retired_members_of_the_same_runtime_group(self):
+        shared = "## Linux\nUse Node.js 18.\n"
+        other = "## Linux\nUse Node.js 20.\n## Windows\nUse Node.js 22."
+        self.guides("base", shared + "## Windows\nUse Node.js 16.", other)
+        self.guides("proposal", shared + "## Windows\nUse Node.js 20.", other)
+        changed = self.paired("any", code=1)
+        self.assertEqual((changed["unchanged_candidates"], changed["candidates"],
+                          changed["absent_candidates"]), ("1", "1", "1"))
+        self.assertIn("AGENTS.md:4", self.markdown)
+        self.put("proposal/AGENTS.md", "## Windows\nUse Node.js 16.\n" + shared)
+        reordered = self.paired("any")
+        self.assertEqual((reordered["unchanged_candidates"], reordered["candidates"]), ("2", "0"))
+        self.put("proposal/AGENTS.md", "## Windows\nUse Node.js 16.")
+        retired = self.paired("any")
+        self.assertEqual((retired["unchanged_candidates"], retired["absent_candidates"]), ("1", "1"))
+
+    def test_second_runner_disagreement_and_compatible_alternatives(self):
+        self.guides("base", "Run `make test`.", "Run `just test`.")
+        self.guides("proposal", "Run `make test`.\nRun `make lint`.\nUse Jest or Vitest for tests.",
+                    "Run `just test`.\nRun `just lint`.\nUse Jest for tests.")
+        result = self.paired("any", code=1)
+        self.assertEqual((result["unchanged_candidates"], result["candidates"]), ("1", "1"))
+        self.assertIn("task-runner", self.markdown)
+        self.assertIn("AGENTS.md:2", self.markdown)
+        self.assertNotIn("toolchain", self.markdown)
+
+    def test_repeated_protected_path_is_checked_in_each_applicable_section(self):
+        self.guides("base", "## Linux\nNever edit src/a.py.", "## Windows\nEdit src/a.py.")
+        self.guides("proposal", "## Linux\nNever edit src/a.py.\n## Windows\nNever edit src/a.py.",
+                    "## Windows\nEdit src/a.py.")
+        self.assertEqual(self.paired("any", code=1)["candidates"], "1")
+        self.assertIn("protected-edit", self.markdown)
+        self.assertIn("AGENTS.md:4", self.markdown)
+
+    def test_manifest_edit_with_same_verification_message(self):
+        for folder in ("base", "proposal"):
+            self.guides(folder, "Run `npm run test:ui`.", "Run `npm run ui-test`.")
+        scripts = '{"scripts":{"test:ui":"old","ui-test":"private"}}'
+        self.put("base/package.json", scripts)
+        self.put("proposal/package.json", scripts.replace("old", "new"))
+        self.assertEqual(self.paired("any", code=1)["candidates"], "1")
+        self.put("proposal/package.json", scripts.replace('"old"', '"old","preui-test":"canary"'))
+        self.assertEqual(self.paired("any", code=1)["candidates"], "1")
+        self.assertNotIn("canary", self.log + self.markdown)
+        self.assertNotIn("private", self.log + self.markdown)
+        self.put("proposal/package.json", scripts.replace('"old"', '"old","lint":"unrelated"'))
+        self.assertEqual(self.paired("any")["unchanged_candidates"], "1")
+
+    def test_scope_only_edit_and_partial_loss_of_pairs(self):
+        for folder, glob in (("base", "src/**/*.js"), ("proposal", "app/**/*.js")):
+            self.guides(folder, f"---\napplyTo: {glob}\n---\nRun `npm ci`.", "Never run `npm ci`.")
+        self.put("base/GEMINI.md", "Follow the style guide.")
+        result = self.paired("any", code=1)
+        self.assertEqual((result["base_files"], result["base_pairs"], result["pairs"],
+                          result["lost_pairs"]), ("3", "3", "1", "2"))
+        self.assertEqual((result["candidates"], result["strong"]), ("1", "0"))
+        self.assertIn("Check lost coverage", self.markdown)
+        self.assertNotIn("**/*.js", self.log + self.markdown)
+
+    def test_excessive_cross_product_disables_filtering(self):
+        # Each pair has 16 x 16 possible version disagreements, grouped in
+        # ordinary scans. Across ten pairs this exceeds 2,000 observations.
+        for folder in ("base", "proposal"):
+            self.guides(folder)
+        names = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".github/copilot-instructions.md"]
+        for i, name in enumerate(names):
+            self.put("base/" + name, "\n".join(f"Use Node.js {i * 16 + n + 1}." for n in range(16)))
+        result = self.paired("strong", code=2)
+        self.assertEqual((result["base_status"], result["comparison"], result["candidates"]),
+                         ("incomplete", "unavailable", "1"))
+        self.assertNotIn("lost_pairs", result)
+        self.assertNotIn("unchanged_candidates", result)
+        self.assertIn("Cannot enforce", self.log)
+        self.assertEqual(result["comparison_issue"], "evidence-limit")
+
+    def test_bad_relevant_manifest_does_not_suppress_a_proposal_finding(self):
+        for folder in ("base", "proposal"):
+            self.guides(folder, "Run `npm run test:ui`.", "Run `npm run ui-test`.")
+        # Neither branch has a manifest, so both report an unverified pair.
+        self.assertEqual(self.paired("any")["unchanged_candidates"], "1")
+        for bad in ('{"scripts":', '{"scripts":{"test:ui":42}}'):
+            with self.subTest(bad=bad):
+                self.put("base/package.json", bad)
+                result = self.paired("any", code=2)
+                self.assertEqual((result["comparison"], result["comparison_issue"],
+                                  result["base_skipped"]), ("unavailable", "invalid-manifest", "1"))
+                self.assertEqual(result["candidates"], "1")
+                self.assertNotIn("absent_candidates", result)
+                self.assertNotIn("test:ui", self.markdown + self.log)
+                self.assertIn("package.json", self.markdown)
+
+    def test_broken_base_does_not_hide_an_ambiguous_proposal_alias(self):
+        for folder in ("base", "proposal"):
+            self.guides(folder, "Run `npm run test:ui`.", "Run `npm run ui-test`.")
+        self.put("base/package.json", '{"scripts":')
+        self.put("proposal/package.json",
+                 '{"scripts":{}, "scripts":{"test:ui":"canary","ui-test":"canary"}}')
+        result = self.paired("any", code=2)
+        self.assertEqual((result["comparison"], result["comparison_issue"], result["candidates"]),
+                         ("unavailable", "invalid-manifest", "1"))
+        self.assertNotIn("canary", self.markdown + self.log)
+
+    def test_ambiguous_json_cannot_certify_a_script_alias(self):
+        aliases = '{"test:ui":"canary","ui-test":"canary"}'
+        good = '{"scripts":' + aliases + '}'
+        for folder in ("base", "proposal"):
+            self.guides(folder, "Run `npm run test:ui`.", "Run `npm run ui-test`.")
+        bad = (
+            '{"scripts":{}, "scripts":' + aliases + '}',
+            '{"scripts":{"test:ui":"other","test:ui":"canary","ui-test":"canary"}}',
+            '{"other":NaN,"scripts":' + aliases + '}',
+            '{"other":Infinity,"scripts":' + aliases + '}',
+        )
+        for folder in ("base", "proposal"):
+            for body in bad:
+                with self.subTest(folder=folder, body=body):
+                    self.put("base/package.json", good)
+                    self.put("proposal/package.json", good)
+                    self.put(folder + "/package.json", body)
+                    for gate in ("never", "strong", "any"):
+                        result = self.paired(gate, code=0 if gate == "never" else 2)
+                        self.assertEqual((result["comparison"], result["comparison_issue"], result["status"]),
+                                         ("unavailable", "invalid-manifest", "incomplete"))
+                        self.assertEqual(result["candidates"], str(int(folder == "proposal")))
+                        self.assertNotIn("unchanged_candidates", result)
+                        self.assertNotIn("canary", self.markdown + self.log)
+                        self.assertNotIn("test:ui", self.markdown + self.log)

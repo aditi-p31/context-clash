@@ -8,6 +8,7 @@
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
 - **Add it to a team workflow** with the [GitHub Action](docs/action.md) or [CLI and pre-commit hook](docs/install.md). Both integrations are advisory by default and omit guide text from their output.
+- **Focus on a pull request** with [two snapshots](docs/action.md#compare-two-snapshots). The unreleased Action option checks each disagreement within a rule, hides unchanged evidence and flags lost guide coverage. Try `python3 examples/compare_snapshots.py --grouped` locally.
 - **Evaluate a detector** with the [interactive scorecard](https://aditi-p31.github.io/context-clash/). Compare your predictions against three published baselines on 149 held-out file pairs. The CSV stays in your browser.
 
 In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independently reviewed 241 pairs of coding-agent instructions across 128 repositories. The study estimates that roughly one in five eligible repositories has a cross-tool conflict. These new rules were developed after the study.
