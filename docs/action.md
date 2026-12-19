@@ -108,6 +108,8 @@ For example, two root guides can name `npm run test:ui` and `npm run ui-test` wi
 
 Each named location has its own evidence. If both guides repeat the same commands in `./apps/admin` and `./apps/web`, an existing mismatch in the first package does not hide a new one in the second. Simple relative `cd` steps in a common shell block can also establish a location. Review complex shell commands yourself. A dynamic working directory can leave the same unresolved hint in both snapshots. The paired report counts such hints as unchanged.
 
+For example, both root guides may agree on `npm run test:ui` in `apps/admin`. In the web package one guide says “Run `cd apps/web && npm run test:ui`.” The other says “Run `npm run ui-test` in `apps/web`.” The source preview checks the web aliases separately. Deleting the web `ui-test` alias raises a review candidate. Deleting only the unused admin alias leaves this comparison quiet. If the guides live under different project roots, verify their working directories manually.
+
 Loading notes compare the affected guide paths and the kind of gap. Removing an import can expose a gap even when no new lines were added. Next.js sections compare their marked contents, so edits inside a block remain visible while simple line shifts disappear. Notes are always advisory. The Action uses no semantic models. For changed-line lookup on a trusted local checkout, see [edit review](../README.md#review-your-changes).
 
 | `comparison` | How to interpret this run |

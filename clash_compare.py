@@ -119,10 +119,35 @@ class PackageEvidence:
         return f"Could not verify either script in {label}."
 
 
-def overlap(a, b):
+def _locations(topic, paths, left, right):
+    """Relate a literal cd to a named package before matching alternatives."""
+    if topic not in {"script", "command"}:
+        return {}
+    facts = left + right
+    if not any(f.directory for f in facts) or not any(f.scope[-1] for f in facts):
+        return {}
+    root = file_root(paths[0])
+    if root != file_root(paths[1]):
+        return {}
+    # Leave unspecified and ambiguous locations open for review. Resolve once
+    # per fact, including commands used to suppress compatible alternatives.
+    locations = {}
+    for f in facts:
+        if f.scope[-1] or f.directory not in ("", "."):
+            folder = _package_directory(root, f)
+            if folder:
+                locations[f] = tuple(part.casefold() for part in folder)
+    return locations
+
+
+def overlap(a, b, locations):
     if (a.directory and b.directory and a.directory != b.directory
             and UNKNOWN_DIRECTORY not in (a.directory, b.directory)):
         return False
+    if locations:
+        first, second = locations.get(a), locations.get(b)
+        if first and second and first != second:
+            return False
     return all(not x or not y or not x.isdisjoint(y) for x, y in zip(a.scope, b.scope))
 
 
@@ -246,21 +271,22 @@ def _key(f):
     return f.value.casefold()
 
 
-def _comparisons(topic, left, right):
+def _comparisons(topic, left, right, paths):
+    locations = _locations(topic, paths, left, right)
     # Multiple tools can be intentional. Avoid cross-matching every alternative
     # when the other file already lists a compatible default.
     if topic in {"toolchain", "script", "runtime", "location"}:
         for a in left:
-            matches = [b for b in right if overlap(a, b)]
+            matches = [b for b in right if overlap(a, b, locations)]
             if any(_key(a) == _key(b) for b in matches):
                 continue
             for b in matches:
-                if not any(overlap(c, b) and _key(c) == _key(b) for c in left):
+                if not any(overlap(c, b, locations) and _key(c) == _key(b) for c in left):
                     yield a, b
     else:
         for a in left:
             for b in right:
-                if overlap(a, b):
+                if overlap(a, b, locations):
                     yield a, b
 
 
@@ -275,7 +301,7 @@ def compare(paths, left, right, manifests=None, explicit=False, *, selected=None
             continue
         topic, subject = key
         second = right.facts[key]
-        for a, b in _comparisons(topic, first, second):
+        for a, b in _comparisons(topic, first, second, paths):
             # Retain full context for compatible alternatives but select evidence
             # before consolidating multiple differences under one rule.
             if selected is not None and a.source.number not in selected[0] and b.source.number not in selected[1]:

@@ -134,6 +134,8 @@ npm run ui-test
 
 Both point to `apps/web/package.json`. Simple relative directory changes accumulate within a shell block and reset at the closing fence. The scanner reads the text without executing the commands. Inspect dynamic paths, parent directories, package-manager flags, conditional commands and shell variables manually. A matching pair of script bodies cannot establish runtime equivalence.
 
+**Source preview 0.4.1.dev3.** When one root guide uses `cd apps/web` and the other names the package in prose, a shared command in `apps/admin` can no longer hide a missing web alias. Use `python3 context_clash_review.py /path/to/project --fail-on any` from this checkout to try the rule. The v0.4.0 download predates this check. Keep findings advisory for uncertain locations.
+
 Duplicate manifest keys, nonstandard constants such as `NaN` and non-string script values prevent alias confirmation. A full scan leaves a review candidate. A [two-snapshot comparison](docs/action.md#compare-two-snapshots) marks a required invalid manifest as incomplete. If a package edit is the only change, use the two snapshots or scan the whole tree.
 
 ### Interpret the findings

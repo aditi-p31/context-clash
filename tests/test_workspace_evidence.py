@@ -96,6 +96,29 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn("apps/web/package.json", item["check"])
         self.assertEqual([e["line"] for e in item["evidence"]], [3, 3])
 
+    def test_admin_alternative_cannot_hide_a_web_alias_in_mixed_formats(self):
+        named = ("Run `npm run test:ui` in `./apps/admin`.\n\n"
+                 "Run `npm run ui-test` in `apps/web`.")
+        for command in ("Run `cd apps/{} && npm run test:ui`.",
+                        "```sh\ncd apps\ncd '{}'\nnpm run test:ui\n```"):
+            shell = command.format("admin") + "\n\n" + command.format("web")
+            for left, right in ((shell, named), (named, shell)):
+                with self.subTest(left=left, right=right):
+                    self.check_location(left, right)
+
+    def test_literal_cd_and_named_sibling_do_not_share_a_prohibition(self):
+        web = "Run `cd apps/web && npm test`."
+        ban = "Never run `npm test` in `apps/admin`."
+        self.assertFalse(self.scan(web, ban)["candidates"])
+        for lead in (web.replace("web", "admin"), "Run `npm test`.",
+                     '```sh\ncd "$APP"\nnpm test\n```'):
+            with self.subTest(lead=lead):
+                item, = self.scan(lead, ban)["candidates"]
+                self.assertEqual(item["rule"], "command-polarity")
+        # Relative paths from different guide roots need manual review.
+        report = scan_documents({"sub/AGENTS.md": web, "CLAUDE.md": ban}, [])
+        self.assertEqual([c["rule"] for c in report["candidates"]], ["command-polarity"])
+
     def test_malformed_evidence_cannot_establish_aliases(self):
         path = self.root / "package.json"
         scripts = json.dumps(self.aliases)

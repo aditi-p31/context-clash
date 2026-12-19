@@ -42,14 +42,14 @@ class SnapshotPackages(PackageEvidence):
         return data
 
 
-def _members(left, right):
+def _members(left, right, paths):
     # The normal scanner stops at the first conflict for a subject. Check
     # compatibility against all alternatives first, then ask the same scanner
     # to classify each surviving pair independently, including its confidence.
     for key, facts in left.facts.items():
         if key not in right.facts:
             continue
-        for a, b in _comparisons(key[0], facts, right.facts[key]):
+        for a, b in _comparisons(key[0], facts, right.facts[key], paths):
             context = tuple((f.scope, f.directory) for f in (a, b))
             yield (Document(left.globs, {key: [a]}, uncertain=left.uncertain),
                    Document(right.globs, {key: [b]}, uncertain=right.uncertain),
@@ -72,7 +72,7 @@ def observations(report, documents, root):
         paths = (a, b)
         left, right = parsed[a], parsed[b]
         matches = []
-        for first, second, context in _members(left, right):
+        for first, second, context in _members(left, right, paths):
             checks += 1
             if checks > MAX_CHECKS:
                 raise EvidenceUnavailable("evidence-limit")

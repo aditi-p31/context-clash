@@ -146,6 +146,29 @@ class ActionTests(unittest.TestCase):
         self.put("proposal/apps/web/package.json", '{"scripts":')
         self.assertEqual(self.paired("any", code=2)["comparison_issue"], "invalid-manifest")
 
+    def test_mixed_locations_check_only_the_relevant_workspace_alias(self):
+        left = "Run `cd apps/admin && npm run test:ui`.\n\nRun `cd apps/web && npm run test:ui`."
+        right = "Run `npm run test:ui` in `apps/admin`.\n\nRun `npm run ui-test` in `apps/web`."
+        aliases = '{"scripts":{"test:ui":"private","ui-test":"private"}}'
+        missing = '{"scripts":{"test:ui":"private"}}'
+        for folder in ("base", "proposal"):
+            self.guides(folder, left, right)
+            self.put(folder + "/apps/admin/package.json", aliases)
+            self.put(folder + "/apps/web/package.json", aliases)
+        self.put("proposal/apps/admin/package.json", missing)
+        self.assertEqual(self.paired("any")["candidates"], "0")
+        self.put("proposal/apps/web/package.json", missing)
+        result = self.paired("any", code=1)
+        self.assertEqual((result["comparison"], result["candidates"], result["strong"]), ("compared", "1", "0"))
+        self.assertIn("AGENTS.md:3", self.markdown)
+        self.assertIn("CLAUDE.md:3", self.markdown)
+        for secret in ("apps/web", "ui-test", "private"):
+            self.assertNotIn(secret, self.log + self.markdown)
+        self.assertEqual(self.paired("strong"), result)
+        self.put("proposal/apps/web/package.json", "{")
+        invalid = self.paired("any", code=2)
+        self.assertEqual((invalid["comparison"], invalid["comparison_issue"]), ("unavailable", "invalid-manifest"))
+
     def test_shell_cd_uses_only_the_affected_package(self):
         def commands(name):
             return f"```sh\ncd apps\ncd 'web' # frontend\nnpm run {name}\n```"
