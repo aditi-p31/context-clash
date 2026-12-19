@@ -7,11 +7,73 @@ from pathlib import PurePosixPath
 from clash_artifacts import artifact_difference
 from clash_commands import MANAGERS_JS, _script, script_key
 from clash_contrast import strongest_related
-from clash_facts import scope_of
+from clash_facts import SCOPE, package_context, scope_of
 from clash_inputs import _read
-from clash_markdown import file_root, scopes_overlap
+from clash_markdown import UNKNOWN_DIRECTORY, file_root, scopes_overlap
 from clash_paths import path_rules
 from clash_policies import policy_difference
+
+
+_PACKAGE_PATH = (r"(?P<quote>`?)(?:\./)?(?P<path>(?:packages|apps|services|libs)/"
+                 r"[\w-]+(?:\.[\w-]+)*)/?(?P=quote)")
+
+
+def _named_package(fact):
+    """Return path parts, () for no package qualifier or None for unclear scope."""
+    packages = fact.scope[-1]
+    if len(packages) > 1:
+        return None
+    # Use the spelling on disk rather than the case-folded overlap key.
+    source = fact.source
+    text = package_context(source)
+    suffix = r"(?:,\s+run)?[.!:]?$" if source.shell else r"[.!]?$"
+    match = re.search(r"\b(?:in|inside|within|from)\s+" + _PACKAGE_PATH + suffix,
+                      text, re.IGNORECASE)
+    if not match and not SCOPE.search(text):
+        for heading in reversed(source.section.split(" / ")):
+            match = re.fullmatch(_PACKAGE_PATH, heading, re.IGNORECASE)
+            if match:
+                break
+    if match and (not packages or match["path"].casefold() in packages):
+        return PurePosixPath(match["path"]).parts
+    return None if packages else ()
+
+
+def _package_directory(root, fact):
+    """Resolve a guide's literal location only when the available clues agree."""
+    named = _named_package(fact)
+    if named is None:
+        return None
+    directory = fact.directory
+    if directory and directory != ".":
+        if (not re.fullmatch(r"[\w./-]+", directory) or directory.startswith("/")
+                or ".." in directory.split("/")):
+            return None
+        folder = root + PurePosixPath(directory).parts
+        return folder if not named or named == folder else None
+    if named and root and root != named:
+        return None
+    return named or root
+
+
+def _unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return result
+
+
+def _invalid_constant(_):
+    raise ValueError("nonstandard JSON value")
+
+
+def package_scripts(path):
+    """Ambiguous or malformed package files cannot establish a script alias."""
+    obj = json.loads(_read(path)[0], object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
+    data = obj.get("scripts", {}) if isinstance(obj, dict) else None
+    if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+        raise ValueError("invalid script definitions")
+    return data
 
 
 class PackageEvidence:
@@ -28,9 +90,7 @@ class PackageEvidence:
             data = {}
             if len(self.cache) < 128:
                 try:
-                    obj = json.loads(_read(path)[0])
-                    if isinstance(obj, dict) and isinstance(obj.get("scripts"), dict):
-                        data = {k: v for k, v in obj["scripts"].items() if isinstance(v, str)}
+                    data = package_scripts(path)
                 except (ValueError, OSError, RecursionError):
                     pass
             self.cache[folder] = data
@@ -38,16 +98,12 @@ class PackageEvidence:
 
     def verify(self, paths, facts, scripts):
         """Record literal script matches. Never assume package scope across two roots."""
-        dirs = [f.directory for f in facts if f.directory and f.directory != "."]
-        if file_root(paths[0]) != file_root(paths[1]) or len(dirs) == 1:
+        root = file_root(paths[0])
+        if root != file_root(paths[1]):
             return "The guides may refer to different package directories."
-        if dirs:
-            if any(not re.fullmatch(r"[\w./-]+", d) or d.startswith(("/", "~")) or
-                   ".." in d.split("/") for d in dirs):
-                return ""
-            folder = file_root(paths[0]) + PurePosixPath(dirs[0]).parts
-        else:
-            folder = max((file_root(p) for p in paths), key=len)
+        folder, other = (_package_directory(root, f) for f in facts)
+        if folder is None or folder != other:
+            return "The guides may refer to different package directories."
         data = self.scripts(folder)
         x, y = scripts
         label = "/".join((*folder, "package.json"))
@@ -64,7 +120,8 @@ class PackageEvidence:
 
 
 def overlap(a, b):
-    if a.directory and b.directory and a.directory != b.directory:
+    if (a.directory and b.directory and a.directory != b.directory
+            and UNKNOWN_DIRECTORY not in (a.directory, b.directory)):
         return False
     return all(not x or not y or not x.isdisjoint(y) for x, y in zip(a.scope, b.scope))
 

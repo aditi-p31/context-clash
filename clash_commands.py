@@ -2,6 +2,8 @@
 
 import re
 
+from clash_markdown import UNKNOWN_DIRECTORY, command_steps, shell_line
+
 EXECUTABLE = re.compile(
     r"^(?:npm|pnpm|yarn|bun|bunx|npx|pip|pip3|pipenv|python(?:3(?:\.\d+)?)?|"
     r"uv|poetry|pdm|pytest|tox|ruff|mypy|black|make|gmake|just|task|bash|node|sh|"
@@ -47,9 +49,7 @@ def managers(text):
 
 def _commands(passage, text):
     if passage.shell:
-        text = text.partition(" #")[0].strip()
-        if text.startswith("$ "):
-            text = text[2:]
+        text = shell_line(text)
         if not text.startswith(("#", ">", "//")) and not QUALIFIED.search(passage.caption):
             yield text, "example"
         return
@@ -73,14 +73,18 @@ def _commands(passage, text):
             command = command[1:-1].strip()
         else:
             command = command.rstrip(".!")
-        if not EXECUTABLE.match(command):
+        # Handle an inline working directory only for a literal code span.
+        # A prohibition on a chain does not prohibit its individual steps.
+        inline_cd = (match["body"].startswith("`") and command.startswith("cd ")
+                     and "&&" in command)
+        if not EXECUTABLE.match(command) and not inline_cd:
             continue
         taken.add(command)
         directive = (match[1] or "").lower().replace("’", "'")
         if directive in NEGATIVE:
             yield command, "forbid"
         elif not QUALIFIED.search(text):
-            yield command, "example" if directive == "should" else "run"
+            yield command, "example" if inline_cd or directive == "should" else "run"
     # Inline snippets with a task label or a command table. Don't treat a
     # casual mention as a prohibition or mine prose about deprecated options.
     if re.search(r"(?i)\b(?:avoid|never|don't|not|optional|previously|instead|cannot|deprecated|"
@@ -138,16 +142,10 @@ def script_task(cmd):
 def commands(passage, text):
     """Return (kind, task, value, cwd) records. Task aliases are always review-only."""
     for raw, direction in _commands(passage, text):
-        cwd = passage.directory
         if direction == "forbid" and "&&" in raw:
             # The prohibition can concern the combination alone.
             continue
-        for cmd in raw.split("&&"):
-            cmd = cmd.strip()
-            cd = re.fullmatch(r"cd\s+([\w./-]+)", cmd)
-            if cd:
-                cwd = cd[1]
-                continue
+        for cmd, cwd in command_steps(raw, passage.directory):
             if not EXECUTABLE.match(cmd) or len(cmd) > 320:
                 continue
             # Preserve quoting and case. Exact prohibitions must not turn
@@ -178,5 +176,5 @@ def commands(passage, text):
                     heading = re.search(r"(?:^| / )(?:\d+[.)] )?`([\w./-]+)`$", passage.section)
                     if heading:
                         folder = heading[1].strip("/")
-                if folder:
+                if folder and folder != UNKNOWN_DIRECTORY:
                     yield "python-environment", folder, cmd, folder

@@ -182,6 +182,45 @@ class ScriptEvidenceTests(unittest.TestCase):
             self.assertTrue(info["candidates"])
             self.assertFalse(info["matching_scripts"])
 
+    def test_named_package_controls_aliases_even_with_matching_root_scripts(self):
+        aliases = '{"scripts":{"test:ui":"private-body","ui-test":"private-body"}}'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package.json").write_text(aliases, encoding="utf-8")
+            web = root / "apps" / "Web"
+            web.mkdir(parents=True)
+            manifest = web / "package.json"
+            for template in ("Run `npm run {}` in `apps/Web`.", "Run `npm run {}` in apps/Web.",
+                             "Run `npm run {}` in `./apps/Web`.", "## apps/Web\nRun `npm run {}`."):
+                with self.subTest(template=template):
+                    guides = {"AGENTS.md": template.format("test:ui"), "CLAUDE.md": template.format("ui-test")}
+                    manifest.write_text(aliases, encoding="utf-8")
+                    matching = scan_documents(guides, [], root=root)
+                    self.assertFalse(matching["candidates"])
+                    self.assertIn("apps/Web/package.json", matching["matching_scripts"][0])
+                    manifest.write_text('{"scripts":{"test:ui":"private-body"}}', encoding="utf-8")
+                    result = scan_documents(guides, [], root=root)
+                    item, = result["candidates"]
+                    self.assertIn("apps/Web/package.json", item["check"])
+                    self.assertIn("no entry for ‘ui-test’", item["check"])
+                    self.assertNotIn("private-body", json.dumps(result))
+
+    def test_ambiguous_script_scope_does_not_borrow_root_or_parent_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            web = root / "apps" / "web"
+            web.mkdir(parents=True)
+            for path in (root, web):
+                (path / "package.json").write_text('{"scripts":{"test:ui":"same","ui-test":"same"}}',
+                                                   encoding="utf-8")
+            for other in ("Run `npm run ui-test`.", "Run `npm run ui-test` in `apps/Web`.",
+                          "## apps/web\nRun `npm run ui-test` in `apps/web/client`."):
+                with self.subTest(other=other):
+                    guides = {"AGENTS.md": "Run `npm run test:ui` in `apps/web`.", "CLAUDE.md": other}
+                    result = scan_documents(guides, [], root=root)
+                    self.assertFalse(result["matching_scripts"])
+                    self.assertEqual(result["candidates"][0]["rule"], "script-name")
+
 
 class ProseTests(unittest.TestCase):
     def test_indirect_policy_requires_opt_in(self):

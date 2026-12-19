@@ -111,6 +111,57 @@ class ActionTests(unittest.TestCase):
         result = self.paired("any")
         self.assertEqual((result["candidates"], result["absent_candidates"]), ("0", "1"))
 
+    def test_package_change_under_named_workspace_ignores_matching_root_alias(self):
+        aliases = '{"scripts":{"test:ui":"private","ui-test":"private"}}'
+        for folder in ("base", "proposal"):
+            self.guides(folder, "Run `npm run test:ui` in `apps/web`.", "Run `npm run ui-test` in `apps/web`.")
+            self.put(folder + "/package.json", aliases)
+            self.put(folder + "/apps/web/package.json", aliases)
+        self.assertEqual(self.paired("any")["candidates"], "0")
+        self.put("proposal/apps/web/package.json", '{"scripts":{"test:ui":"private"}}')
+        result = self.paired("any", code=1)
+        self.assertEqual((result["comparison"], result["candidates"], result["strong"]), ("compared", "1", "0"))
+        self.assertIn("script-name", self.markdown)
+        self.assertNotIn("apps/web", self.markdown + self.log)
+        self.assertNotIn("private", self.markdown + self.log)
+        self.put("proposal/apps/web/package.json", '{"scripts":')
+        self.assertEqual(self.paired("any", code=2)["comparison_issue"], "invalid-manifest")
+
+    def test_second_relative_workspace_keeps_new_finding_beside_unchanged_one(self):
+        def commands(name):
+            return "\n\n".join(f"Run `npm run {name}` in `./apps/{app}`." for app in ("admin", "web"))
+
+        missing = '{"scripts":{"test:ui":"private-body"}}'
+        for folder in ("base", "proposal"):
+            self.guides(folder, commands("test:ui"), commands("ui-test"))
+            self.put(folder + "/apps/admin/package.json", missing)
+        self.put("base/apps/web/package.json", '{"scripts":{"test:ui":"ok","ui-test":"ok"}}')
+        self.put("proposal/apps/web/package.json", missing)
+        result = self.paired("any", code=1)
+        self.assertEqual((result["candidates"], result["unchanged_candidates"]), ("1", "1"))
+        self.assertIn("AGENTS.md:3", self.markdown)
+        self.assertIn("CLAUDE.md:3", self.markdown)
+        for secret in ("apps/web", "private-body", "ui-test"):
+            self.assertNotIn(secret, self.log + self.markdown)
+        self.put("proposal/apps/web/package.json", '{"scripts":')
+        self.assertEqual(self.paired("any", code=2)["comparison_issue"], "invalid-manifest")
+
+    def test_shell_cd_uses_only_the_affected_package(self):
+        def commands(name):
+            return f"```sh\ncd apps\ncd 'web' # frontend\nnpm run {name}\n```"
+
+        same = '{"scripts":{"test:ui":"private-body","ui-test":"private-body"}}'
+        for folder in ("base", "proposal"):
+            self.guides(folder, commands("test:ui"), commands("ui-test"))
+            for path in ("", "apps/", "apps/web/"):
+                self.put(folder + "/" + path + "package.json", same)
+        self.put("proposal/apps/package.json", "{}")
+        self.assertEqual(self.paired("any")["candidates"], "0")
+        self.put("proposal/apps/web/package.json", "{}")
+        self.assertEqual(self.paired("any", code=1)["candidates"], "1")
+        self.assertEqual(self.paired("strong")["strong"], "0")
+        self.assertNotIn("private-body", self.log + self.markdown)
+
     def test_changed_loading_and_managed_sections_stay_advisory(self):
         block = "<!-- BEGIN:nextjs-agent-rules -->\nPrivate text\n<!-- END:nextjs-agent-rules -->"
         self.guides("base", block, "@AGENTS.md\n")

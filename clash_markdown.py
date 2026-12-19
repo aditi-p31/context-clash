@@ -15,6 +15,7 @@ class Passage:
     caption: str = ""
     directory: str = ""
     table: tuple = ()
+    fence_caption: str = ""
 
     def evidence(self, path):
         return {"path": path, "line": self.number, "text": self.original, "section": self.section}
@@ -33,6 +34,35 @@ CAUTION = re.compile(r"\b(?:don['’]t|do not|never|avoid|forbidden|wrong|obsole
                      r"examples? only|not recommended|incorrect|only if|unless)\b", re.IGNORECASE)
 SHELL = {"", "shell", "sh", "bash", "zsh", "console", "shellsession", "terminal", "powershell", "pwsh"}
 POLICY_DIRS = {".github", ".cursor", ".claude", ".gemini"}
+UNKNOWN_DIRECTORY = "?"
+
+
+def shell_line(text):
+    """Remove a console prompt and trailing shell comment without running anything."""
+    line = re.split(r"\s+#", text, maxsplit=1)[0].strip()
+    return re.sub(r"^\$\s+", "", line)
+
+
+def _change_directory(current, command):
+    # Only literal relative paths. Once a location is unknown, even another
+    # relative cd cannot recover it. Bound work across long runs of cd lines.
+    match = re.fullmatch(r"""cd\s+(?P<quote>["']?)(?P<path>[\w./-]+)(?P=quote)""", command)
+    if not match or current == UNKNOWN_DIRECTORY or match["path"].startswith(("/", "-")):
+        return UNKNOWN_DIRECTORY
+    folder = PurePosixPath(current, match["path"])
+    if ".." in folder.parts or len(folder.parts) > 32 or len(str(folder)) > 1024:
+        return UNKNOWN_DIRECTORY
+    return str(folder)
+
+
+def command_steps(line, directory):
+    """Track the working directory of each step in a simple && chain."""
+    for step in line.split("&&"):
+        command = step.strip()
+        if re.match(r"^cd(?:\s|$)", command):
+            directory = _change_directory(directory, command)
+            command = ""
+        yield command, directory
 
 
 def file_root(path):
@@ -173,7 +203,7 @@ def passages(lines, start=0, *, line_limit=None):
     fence = None
     language = ""
     headings = []
-    section = caption = directory = ""
+    section = caption = fence_caption = directory = ""
     inside = False
     historical = False
     table = ()
@@ -187,20 +217,26 @@ def passages(lines, start=0, *, line_limit=None):
             stripped = line.strip()
             if marker and len(marker[1]) >= len(fence) and not stripped.strip(fence[0]):
                 fence = None
-                directory = caption = ""
+                directory = caption = fence_caption = ""
             elif (not historical and language in SHELL and stripped and len(line) <= line_limit
                   and (not automatic or len(original) <= MAX_LINE)):
                 if stripped.startswith("#"):
                     caption = stripped.lstrip("# ")[:140]
                     continue
-                note = stripped.partition(" #")[2]
-                if any(HISTORY.search(s) or CAUTION.search(s) for s in (caption, note)):
+                note = re.split(r"\s+#", stripped, maxsplit=1)
+                # A filtered command may still change the directory of later
+                # commands. Never certify them using the old manifest.
+                before = directory
+                has_command = False
+                for command, directory in command_steps(shell_line(stripped), directory):
+                    has_command = has_command or bool(command)
+                if any(HISTORY.search(s) or CAUTION.search(s) for s in (caption, *note[1:])):
+                    if before != directory:
+                        directory = UNKNOWN_DIRECTORY
                     continue
-                cd = re.fullmatch(r"(?:\$ )?cd\s+([\w./-]+)", stripped)
-                if cd:
-                    directory = cd[1]
-                else:
-                    yield Passage(index + 1, original, section, stripped, True, caption, directory)
+                if has_command:
+                    yield Passage(index + 1, original, section, stripped, True, caption, before,
+                                  fence_caption=fence_caption)
             continue
         if marker:
             ban_list = ""
@@ -208,7 +244,7 @@ def passages(lines, start=0, *, line_limit=None):
             language = (marker[2].strip().lower().split() or [""])[0]
             if HISTORY.search(previous) or CAUTION.search(previous) or CAUTION.search(section):
                 language = "ignored"
-            caption = previous[:140]
+            caption = fence_caption = previous[:140]
             previous = ""
             table = ()
             continue

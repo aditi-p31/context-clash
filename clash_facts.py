@@ -47,7 +47,15 @@ AXES = (
      "from-script": "automatic", "automated": "automatic"},
 )
 SCOPE = re.compile(r"\b(?:for|under|inside|in|within|from|on|using)\s+(?:the\s+)?"
-                   r"(?:`)?(packages/[\w.-]+|apps/[\w.-]+|services/[\w.-]+|libs/[\w.-]+)\b", re.IGNORECASE)
+                   r"`?(?:\./)?((?:packages|apps|services|libs)/[\w.-]+)\b", re.IGNORECASE)
+
+
+def package_context(p):
+    if not p.shell:
+        return p.body
+    # A shell comment can introduce a new location. A plain comment about
+    # the command must not discard the location above the fence.
+    return p.caption if SCOPE.search(p.caption) else p.fence_caption
 
 
 def scope_of(p):
@@ -66,7 +74,10 @@ def scope_of(p):
     for synonyms in AXES:
         scopes.append(next((frozenset(synonyms[w] for w in words if w in synonyms)
                             for words in word_sets if words.intersection(synonyms)), frozenset()))
-    subjects = SCOPE.findall(p.body) or re.findall(r"\b(?:packages|apps|services|libs)/[\w.-]+", p.section, re.IGNORECASE)
+    # Retain the package before deduplicating repeated commands in one guide.
+    # Shell arguments are not location qualifiers. Look at the fence caption.
+    subjects = SCOPE.findall(package_context(p)) or re.findall(
+        r"\b(?:packages|apps|services|libs)/[\w.-]+", p.section, re.IGNORECASE)
     return tuple(scopes) + (frozenset(s.casefold() for s in subjects),)
 
 

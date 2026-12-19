@@ -122,6 +122,20 @@ Discovery covers nested `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `
 
 The reader uses simple `globs`, `paths` and `applyTo` selectors, headings, Markdown tables, lists, shell blocks and some directory, platform and task qualifiers. Complex selectors remain uncertain. It cannot reproduce every client’s precedence, imports or exception handling. For JavaScript aliases it compares literal script definitions in a common package directory. Dynamic behavior and wrapper scripts still need inspection.
 
+For a monorepo, give both commands a clear location. In root guides, write `in apps/web` or `in ./apps/web` after the command, use a heading such as `## apps/web`, or put `In apps/web:` above a shell block. Named locations support a single package under `apps`, `packages`, `services` or `libs`. Repeating the same command in two named packages keeps each location separate.
+
+For example, one guide could say “Run `cd apps/web && npm run test:ui`.” A second could use
+
+```sh
+cd apps
+cd "web" # frontend
+npm run ui-test
+```
+
+Both point to `apps/web/package.json`. Simple relative directory changes accumulate within a shell block and reset at the closing fence. The scanner reads the text without executing the commands. Inspect dynamic paths, parent directories, package-manager flags, conditional commands and shell variables manually. A matching pair of script bodies cannot establish runtime equivalence.
+
+Duplicate manifest keys, nonstandard constants such as `NaN` and non-string script values prevent alias confirmation. A full scan leaves a review candidate. A [two-snapshot comparison](docs/action.md#compare-two-snapshots) marks a required invalid manifest as incomplete. If a package edit is the only change, use the two snapshots or scan the whole tree.
+
 ### Interpret the findings
 
 - **Strong** marks a direct pattern such as the same command being required and prohibited. Context can still make both instructions correct.
@@ -129,7 +143,7 @@ The reader uses simple `globs`, `paths` and `applyTo` selectors, headings, Markd
 - **Semantic** marks text selected by two local models. [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) retrieves passages about a similar task. [DeBERTa](https://huggingface.co/cross-encoder/nli-deberta-v3-small) checks for contradiction in both directions. JSON includes diagnostic scores. Neither score estimates the probability of a project conflict.
 - **Related** appears only with `--broad`. The checker adds at most one pair of related passages where the default rules found nothing. This can surface paraphrases and compatible instructions alike.
 
-The default exit status is `0` for a completed review, including one with findings. `--fail-on strong` returns `1` on strong matches, and `--fail-on any` returns `1` on any conflict candidate. Guide coverage notes never trigger either setting. Input errors, an incomplete scan, a failed export or a full scan with no comparable pair return `2`. A changed-file scan with no applicable comparisons can exit `0`. Inspect the status and the list of skipped inputs. Each tier identifies the kind of evidence behind the finding.
+The default exit status is `0` for a completed review, including one with findings. `--fail-on strong` returns `1` on strong matches, and `--fail-on any` returns `1` on any conflict candidate. Guide coverage notes never trigger either setting. Conflicting values of `--fail-on` stop the command before any report is written. Input errors, an incomplete scan, a failed export or a full scan with no comparable pair return `2`. A changed-file scan with no applicable comparisons can exit `0`. Inspect the status and the list of skipped inputs. Each tier identifies the kind of evidence behind the finding.
 
 The scanner reads up to 1 MiB per guide, 8 MiB of guide text overall, 128 guides, 250,000 directory entries and 2,000 findings. It accepts ordinary paragraphs up to 16,384 characters, with a 4,096-character limit for structured lines and individual words. A complete scan can still exclude quoted, conditional or oversized sentences. Source links preserve the original line number.
 

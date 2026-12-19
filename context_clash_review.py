@@ -21,7 +21,7 @@ from clash_inputs import (
 from clash_loading import loading_notes
 from clash_markdown import related_directories, scopes_overlap
 
-VERSION = "0.4.0"
+VERSION = "0.4.1.dev2"
 __all__ = ["MAX_BYTES", "VERSION", "discover_documents", "main", "review_edits", "review_pair", "scan_documents"]
 MAX_ALERTS = 2_000
 MAX_SEMANTIC_PAIRS = 128
@@ -314,9 +314,12 @@ def main(argv=None):
     extra.add_argument("--setup-semantic", type=Path, metavar="DIR",
                        help="download and verify the optional models, without scanning any files")
     parser.add_argument("--html", type=Path, metavar="FILE", help="create a new offline report containing source text")
-    parser.add_argument("--fail-on", choices=("never", "strong", "any"), default="never",
+    parser.add_argument("--fail-on", choices=("never", "strong", "any"), action="append",
                         help="exit 1 on selected candidates (default: advisory)")
     args = parser.parse_args(argv)
+    if args.fail_on and len(set(args.fail_on)) > 1:
+        parser.error("conflicting --fail-on thresholds")
+    args.fail_on = args.fail_on[0] if args.fail_on else "never"
     if args.pair and args.repository:
         parser.error("--pair takes two paths and no repository argument")
     line_mode = any(arg is not None for arg in (args.focus, args.related_since, args.review_since))

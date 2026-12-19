@@ -42,6 +42,16 @@ class CliTests(unittest.TestCase):
     def report(self, *args, expected=0):
         return json.loads(self.cli(*args, expected=expected).stdout)
 
+    def test_conflicting_thresholds_cannot_relax_a_shared_job(self):
+        self.put("AGENTS.md", "Run `npm run test:ui`.")
+        self.put("CLAUDE.md", "Run `npm run ui-test`.")
+        self.report("--fail-on", "any", "--fail-on=any", expected=1)
+        for a, b in (("any", "never"), ("strong", "any"), ("never", "strong")):
+            result = self.cli("--fail-on", a, "--fail-on=" + b, "--html", "report.html", expected=2)
+            self.assertIn("conflicting --fail-on thresholds", result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertFalse((self.root / "report.html").exists())
+
     def test_pair_and_strong_gate(self):
         left = self.put("personal notes/release guide.txt", ALLOW)
         right = self.put("draft/rules.md", DENY)

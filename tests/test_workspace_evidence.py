@@ -1,0 +1,114 @@
+"""Synthetic workspace fixtures. Each command and script body is inert text."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from context_clash_review import scan_documents
+
+
+class WorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.aliases = {"test:ui": "private-body", "ui-test": "private-body"}
+        for folder in ("", "web", "apps/web", "apps/admin"):
+            self.manifest(folder, self.aliases)
+
+    def manifest(self, folder, scripts):
+        path = self.root / folder / "package.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"scripts": scripts}), encoding="utf-8")
+        return path
+
+    def scan(self, left, right=None):
+        guides = {"AGENTS.md": left.replace("CMD", "test:ui"),
+                  "CLAUDE.md": (right or left).replace("CMD", "ui-test")}
+        report = scan_documents(guides, [], root=self.root)
+        self.assertNotIn("private-body", json.dumps(report))
+        return report
+
+    def check_location(self, left, right=None):
+        self.manifest("apps/web", self.aliases)
+        ok = self.scan(left, right)
+        self.assertFalse(ok["candidates"])
+        self.assertEqual(len(ok["matching_scripts"]), 1)
+        self.assertTrue(ok["matching_scripts"][0].startswith("apps/web/package.json "))
+        self.manifest("apps/web", {"test:ui": "private-body"})
+        changed = self.scan(left, right)
+        self.assertFalse(changed["matching_scripts"])
+        item, = changed["candidates"]
+        self.assertEqual((item["rule"], item["confidence"]), ("script-name", "review"))
+        self.assertIn("apps/web/package.json", item["check"])
+        self.assertIn("no entry for", item["check"])
+
+    def test_simple_shell_directory_survives_comments_quotes_and_chains(self):
+        for step in ("cd apps/web # frontend", "$ cd apps/web # UI", "$\tcd apps/web",
+                     'cd "apps/web/"', "cd './apps/web'", "cd apps\ncd web",
+                     "cd apps/web\ncd .", "cd apps/web && npm ci"):
+            with self.subTest(step=step):
+                self.check_location("```sh\n" + step + "\nnpm run CMD\n```")
+
+    def test_inline_cd_and_fence_use_same_directory(self):
+        self.check_location("Run `cd apps/web && npm run CMD`.",
+                            "```sh\ncd apps && cd web && npm run CMD\n```")
+        self.check_location("Run `npm run CMD` in `apps/web`.",
+                            "```sh\ncd ./apps/web/\nnpm run CMD\n```")
+
+    def test_directory_change_has_no_effect_outside_its_fence(self):
+        result = self.scan("```sh\ncd apps/web\n```\n\n```sh\nnpm run CMD\n```")
+        alias, = result["matching_scripts"]
+        self.assertTrue(alias.startswith("package.json "))
+
+    def test_complex_or_uncertain_directory_never_confirms_a_root_alias(self):
+        for step in ('cd "$WORKSPACE"', 'cd "$APP"\ncd web', "cd /apps/web", "cd ../web",
+                     "cd apps/web # avoid this location", "cd", "cd -", "cd apps/*",
+                     "cd " + "d/" * 35, "cd " + "x" * 1025):
+            with self.subTest(step=step):
+                report = self.scan("```sh\n" + step + "\nnpm run CMD\n```")
+                self.assertFalse(report["matching_scripts"])
+                self.assertEqual([c["rule"] for c in report["candidates"]], ["script-name"])
+
+    def test_mismatched_caption_and_cd_cannot_verify_alias(self):
+        report = self.scan("In `apps/admin`:\n```sh\ncd apps/web\nnpm run CMD\n```")
+        self.assertFalse(report["matching_scripts"])
+
+    def test_named_directory_in_caption_or_parent_heading(self):
+        for label in ("In `apps/web`:", "In ./apps/web, run:", "From `./apps/web/`:"):
+            with self.subTest(label=label):
+                self.check_location(label + "\n\n```sh\n# check this\nnpm run CMD\n```")
+        self.check_location("## Packages\n### apps/web\nRun `npm run CMD`.")
+        self.check_location("## `./apps/web`\n### Unit tests\nRun `npm run CMD`.")
+
+    def test_relative_scopes_avoid_an_unrelated_strong_finding(self):
+        first = "Run `npm test` in `./apps/web`."
+        other = "Never run `npm test` in `./apps/admin`."
+        self.assertFalse(self.scan(first, other)["candidates"])
+        same, = self.scan(first, other.replace("./apps/admin", "apps/web"))["candidates"]
+        self.assertEqual((same["rule"], same["confidence"]), ("command-polarity", "strong"))
+
+    def test_second_workspace_with_repeated_command_keeps_its_own_evidence(self):
+        guides = "Run `npm run CMD` in `./apps/admin`.\n\nRun `npm run CMD` in `./apps/web`."
+        self.manifest("apps/web", {"test:ui": "private-body"})
+        result = self.scan(guides)
+        item, = result["candidates"]
+        self.assertIn("apps/web/package.json", item["check"])
+        self.assertEqual([e["line"] for e in item["evidence"]], [3, 3])
+
+    def test_malformed_evidence_cannot_establish_aliases(self):
+        path = self.root / "package.json"
+        scripts = json.dumps(self.aliases)
+        for text in ('{"scripts":{}, "scripts":' + scripts + '}',
+                     '{"scripts":{"ui-test":"other","ui-test":"x","test:ui":"x"}}',
+                     '{"scripts":' + scripts + ', "private":NaN}',
+                     '{"scripts":' + scripts + ', "private":Infinity}',
+                     json.dumps({"scripts": dict(self.aliases, **{"preui-test": None})}),
+                     json.dumps({"scripts": dict(self.aliases, other=0)})):
+            with self.subTest(text=text):
+                path.write_text(text, encoding="utf-8")
+                result = self.scan("Run `npm run CMD`.")
+                self.assertFalse(result["matching_scripts"])
+                item, = result["candidates"]
+                self.assertEqual(item["rule"], "script-name")
+                self.assertIn("Could not verify", item["check"])

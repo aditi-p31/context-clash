@@ -93,6 +93,10 @@ Both trees receive the same whole-project rule scan. The two-checkout comparison
 
 A `package.json` change can expose a stale command even if both guides stay unchanged. The comparison checks the relevant literal script definitions and their pre- and post-hooks privately. An edit to an unrelated script stays quiet. A missing manifest leaves scripts unverified. A linked, unreadable or malformed manifest needed for comparison disables filtering. Duplicate JSON fields and nonstandard values such as `NaN` also disable filtering. When a relevant proposal manifest is invalid, the incomplete comparison shows whole-tree hints without relying on any package aliases. This can include commands confirmed as equivalent in other folders. The scanner does not follow scripts or infer behavior from their contents.
 
+For example, two root guides can name `npm run test:ui` and `npm run ui-test` with both commands followed by `in apps/web`. If the proposal removes one alias in `apps/web/package.json`, the comparison flags a `script-name` candidate even when both aliases remain in the root manifest. Choose `fail-on: any` to flag this for review in CI. Script-name findings are below the `strong` threshold.
+
+Each named location has its own evidence. If both guides repeat the same commands in `./apps/admin` and `./apps/web`, an existing mismatch in the first package does not hide a new one in the second. Simple relative `cd` steps in a common shell block can also establish a location. Review complex shell commands yourself. A dynamic working directory can leave the same unresolved hint in both snapshots. The paired report counts such hints as unchanged.
+
 Loading notes compare the affected guide paths and the kind of gap. Removing an import can expose a gap even when no new lines were added. Next.js sections compare their marked contents, so edits inside a block remain visible while simple line shifts disappear. Notes are always advisory. The Action uses no semantic models. For changed-line lookup on a trusted local checkout, see [edit review](../README.md#review-your-changes).
 
 | `comparison` | How to interpret this run |

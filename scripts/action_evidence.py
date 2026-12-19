@@ -1,10 +1,8 @@
 """Expand rule evidence before comparing snapshots. No guide contents leave this process."""
 
-import json
 from itertools import product
 
-from clash_compare import PackageEvidence, _comparisons, compare
-from clash_inputs import _read
+from clash_compare import PackageEvidence, _comparisons, compare, package_scripts
 from clash_facts import Document, parse_document
 from context_clash_review import MAX_ALERTS
 
@@ -15,26 +13,6 @@ MAX_CHECKS = 100_000
 
 class EvidenceUnavailable(Exception):
     """The complete set of private evidence could not be established."""
-
-
-def _unique_object(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("duplicate JSON key")
-    return result
-
-
-def _invalid_constant(_):
-    raise ValueError("nonstandard JSON value")
-
-
-def package_scripts(path):
-    """Ambiguous or malformed package files cannot establish a script alias."""
-    obj = json.loads(_read(path)[0], object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
-    data = obj.get("scripts", {}) if isinstance(obj, dict) else None
-    if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
-        raise ValueError("invalid script definitions")
-    return data
 
 
 class SnapshotPackages(PackageEvidence):

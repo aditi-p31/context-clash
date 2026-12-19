@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "context-clash"
-version = "0.4.0"
+version = "0.4.1.dev2"
 description = "Compare coding-agent instructions offline and identify source lines worth reviewing."
 authors = [{ name = "Aditi Patodiya" }]
 license = "MIT"
