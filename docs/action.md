@@ -4,7 +4,7 @@ Context Clash compares the guides in the checked-out tree, including unchanged g
 
 ## See the action on four examples
 
-Open the [example runs](https://github.com/aditi-p31/context-clash/actions/workflows/check-action.yml) and select a run to see the summaries. The [workflow](../.github/workflows/check-action.yml) runs a pinned release on synthetic files in an empty workspace. It requests no repository permissions and never executes an npm script. The table describes conflict candidates only.
+Open the [example runs](https://github.com/aditi-p31/context-clash/actions/workflows/check-action.yml) and select a run to see the summaries. The [workflow](../.github/workflows/check-action.yml) runs v0.3.0 on synthetic files in an empty workspace. That release predates the `coverage_notes` output and two-checkout mode. It requests no repository permissions and never executes an npm script. The table describes conflict candidates only.
 
 | Instructions | What changes | Expected result |
 | --- | --- | --- |
@@ -85,7 +85,18 @@ jobs:
           base-path: base
           project-path: proposed
           fail-on: never
+      - name: Verify two-checkout mode
+        env:
+          COMPARISON: ${{ steps.clash.outputs.comparison }}
+        shell: bash
+        run: |
+          if [[ -z "$COMPARISON" ]]; then
+            echo "Check the Context Clash revision and set both base-path and project-path." >&2
+            exit 1
+          fi
 ```
+
+A full scan can report `status: complete` while reading both folders together. The last step catches a full scan caused by using v0.4.0 or omitting both paths. It accepts both `compared` and `unavailable`, so findings and gaps in coverage remain advisory.
 
 Use the base tip and the proposed merge snapshot for the same event. Each path must name a distinct, real directory immediately under the workspace. Use up to 80 letters, digits, hyphens, underscores or dots, with no leading dot. Missing, linked, nested or identical directories fail the step. Leaving **both** inputs empty keeps the original workspace scan. The Action reads supplied directories as data. It cannot verify which commits the workflow checked out.
 
@@ -113,7 +124,7 @@ Loading notes compare the affected guide paths and the kind of gap. Removing an 
 
 ### Require comparable coverage in CI
 
-The example above is advisory. To require both snapshots to have coverage, set `fail-on: strong` (or `any`) and add this step immediately after the `clash` step. It stops on missing outputs, a partial comparison, an empty base or lost pairs. This stricter policy requires manual review for intentional renames, removals and a project's first guide pair.
+The example above is advisory. To require both snapshots to have coverage, set `fail-on: strong` (or `any`) and replace the last step with this one. It stops on missing outputs, a partial comparison, an empty base or lost pairs. This stricter policy requires manual review for intentional renames, removals and a project's first guide pair.
 
 ```yaml
       - name: Require both snapshots and retain existing guide pairs
