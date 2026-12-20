@@ -1,9 +1,10 @@
 # Context Clash
 
-**[Try the interactive demo](https://aditi-p31.github.io/context-clash/demo.html)** · **[Download v0.4.0](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0) · [Conflict evaluation](benchmarks/evaluation-v0.3.0.md)
+**[Try Context Clash in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash)** · [Walkthrough](https://huggingface.co/spaces/aditiPatodiya/context-clash/blob/main/GUIDE.md) · **[Download v0.4.0](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0) · [Conflict evaluation](benchmarks/evaluation-v0.3.0.md)
 
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
+- **Check a package change.** Switch between **Missing**, **Alias** and **Hook** in the browser. Then [replay the three cases offline](docs/action.md#replay-a-package-change-offline) to see which checks would block a pull request. The [original interactive example](https://aditi-p31.github.io/context-clash/demo.html) shows the two guides together.
 - **Review a project** with the [offline checker](downloads/v0.4.0/context-clash-review.pyz) or [download an example report](downloads/v0.4.0/context-clash-demo.html).
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.

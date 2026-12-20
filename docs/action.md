@@ -17,6 +17,26 @@ Open the [example runs](https://github.com/aditi-p31/context-clash/actions/workf
 
 The [interactive example](https://aditi-p31.github.io/context-clash/demo.html) lets you switch between the first two cases. The workflow verifies the reported counts and coverage for all four.
 
+## Replay a package change offline
+
+Would a pull request adding only a test setup hook trigger your check? Try **Missing**, **Alias** and **Hook** in the [browser checker](https://huggingface.co/spaces/aditiPatodiya/context-clash). From a source checkout, replay the three cases with Python 3.8+ to compare the two failure thresholds.
+
+```sh
+python3 -ISB examples/replay_package.py downloads/v0.4.0/context-clash-review.pyz
+```
+
+Alternatively, save [replay_package.py](../examples/replay_package.py) and the [v0.4.0 checker](../downloads/v0.4.0/context-clash-review.pyz) together and run `python3 -ISB replay_package.py context-clash-review.pyz` in that folder. The example uses a temporary project. It reads no guides from your checkout and runs no npm scripts.
+
+| Change to the synthetic package | Candidates | Matching scripts | Exit with `strong` | Exit with `any` |
+| --- | ---: | ---: | ---: | ---: |
+| Missing · only `test:ui` exists | 1 | 0 | 0 | 1 |
+| Alias · add `ui-test` with the same body | 0 | 1 | 0 | 0 |
+| Hook · add `preui-test` to run setup | 1 | 0 | 0 | 1 |
+
+Both guides stay unchanged. The hook can make `npm run ui-test` behave differently even though the script bodies still match. If your workflow filters pull requests by path, include the relevant `package.json` files.
+
+The two `script-name` findings require review. Only `--fail-on any` returns 1 for them. The example prints the individual checker exit codes and exits successfully after a complete replay. Separate coverage notes have no effect on these counts.
+
 ## Add the check
 
 Save this as `.github/workflows/context-clash.yml` in the project you want to review. Use a fresh GitHub-hosted Ubuntu runner with Python 3. The [checkout step](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1) fetches the pull request snapshot with read-only contents access. The scanner runs offline after checkout.

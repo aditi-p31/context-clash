@@ -1,12 +1,15 @@
-"""Check both versions of the static demo against the local rules."""
+"""Check the browser examples against the local rules and packaged checker."""
 
 import json
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 
-from context_clash_review import scan_documents
+from context_clash_review import VERSION, scan_documents
 
 
 class Demo(HTMLParser):
@@ -63,6 +66,23 @@ class Demo(HTMLParser):
 
 
 class DemoTests(unittest.TestCase):
+    def test_offline_replay_from_two_downloaded_files(self):
+        source = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            example = shutil.copy(source / "examples/replay_package.py", root)
+            for version in ("0.4.0", VERSION):
+                with self.subTest(version=version):
+                    checker = shutil.copy(source / f"downloads/v{version}/context-clash-review.pyz", root)
+                    command = [sys.executable, "-ISB", Path(example).name, Path(checker).name]
+                    output = subprocess.check_output(command, cwd=root, text=True, timeout=30)
+                    self.assertEqual([line.split() for line in output.splitlines()[1:]], [
+                        ["Missing", "1", "0", "0", "1"],
+                        ["Alias", "0", "1", "0", "0"],
+                        ["Hook", "1", "0", "0", "1"],
+                    ])
+                    self.assertEqual(set(root.iterdir()), {Path(example), Path(checker)})
+
     def test_displayed_examples(self):
         demo = Demo()
         with tempfile.TemporaryDirectory() as tmp:
