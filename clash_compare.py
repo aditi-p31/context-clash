@@ -251,10 +251,24 @@ def difference(topic, a, b, paths, manifests):
         return ("merge-policy", f"One guide requires {a.subject} and the other forbids it.",
                 "Check merge settings and exceptions for the target branch.", False)
     if topic == "location":
+        if a.kind == b.kind == "output-location":
+            return  # The dedicated comparison handles both scope and path normalization.
         if x == y or x.startswith(y.rstrip("/") + "/") or y.startswith(x.rstrip("/") + "/"):
             return
         return ("destination", f"Different destinations for ‘{a.subject}’ ({x} and {y}).",
                 "Check existing definitions, module boundaries and exports.", False)
+    if topic in {"exclusive-output", "test-environment"}:
+        if (a.source.introduction != b.source.introduction or a.source.section != b.source.section
+                or a.source.original[:1].isspace() or b.source.original[:1].isspace()
+                or file_root(paths[0]) != file_root(paths[1])):
+            return
+        if topic == "test-environment":
+            return (topic, f"Different literal settings for {a.subject}.",
+                    "Check the intended test job, matrix entries and environment overrides.", False)
+        if x.casefold() == y.casefold():
+            return
+        return (topic, f"Different exclusive destinations for the {a.subject} ({x} and {y}).",
+                "Check that both guides mean the same output, workflow and working directory.", False)
     if topic == "prefix":
         if a.kind == b.kind == "exception":
             return
@@ -271,7 +285,18 @@ def _key(f):
     return f.value.casefold()
 
 
+def _single_settings(facts):
+    # Several values listed together may describe a matrix of test runs.
+    values = {}
+    for f in facts:
+        context = (f.source.section, f.source.introduction)
+        values.setdefault(context, set()).add(f.value)
+    return [f for f in facts if len(values[f.source.section, f.source.introduction]) == 1]
+
+
 def _comparisons(topic, left, right, paths):
+    if topic == "test-environment":
+        left, right = _single_settings(left), _single_settings(right)
     locations = _locations(topic, paths, left, right)
     # Multiple tools can be intentional. Avoid cross-matching every alternative
     # when the other file already lists a compatible default.

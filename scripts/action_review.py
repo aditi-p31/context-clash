@@ -79,7 +79,8 @@ def identity(item, documents):
     return item["kind"], item["path"], item["target"], item["check"], block
 
 
-def compare_snapshots(current, documents, base_path, project):
+def compare_snapshots(current, documents, base_path, project, *, on_edit=None, unpaired_paths=None,
+                      prior_pairs=None, prior_alerts=None):
     """Keep only unmatched current findings, or show all when coverage is partial."""
     previous, skipped = load_project(base_path)
     base = scan_documents(previous, skipped, root=base_path)
@@ -111,7 +112,26 @@ def compare_snapshots(current, documents, base_path, project):
         current["status"] = "incomplete"
         return counts
     counts["comparison"] = "compared"
-    counts["lost_pairs"] = len(set(map(tuple, base["pairs"])) - set(map(tuple, current["pairs"])))
+    # Reviewers also need to see that guide text changed when no rule fired.
+    # Share only an aggregate count. A local caller can opt into locations.
+    edited = sorted(path for path in previous.keys() | documents.keys()
+                    if previous.get(path) != documents.get(path))
+    counts["edited_guides"] = len(edited)
+    # An unrelated pair can keep both scans complete. Check the snapshot
+    # that contains each edit, using the base only for a removed guide.
+    before = {name for pair in base["pairs"] for name in pair}
+    after = {name for pair in current["pairs"] for name in pair}
+    unpaired = {path for path in edited if path not in (after if path in documents else before)}
+    counts["unpaired_edits"] = len(unpaired)
+    if unpaired_paths is not None:
+        unpaired_paths.update(unpaired)  # Private local display only. Never add paths to counts.
+    if on_edit is not None:
+        for path in edited:
+            on_edit(path, previous.get(path), documents.get(path))
+    base_pairs = set(map(tuple, base["pairs"]))
+    counts["lost_pairs"] = len(base_pairs - set(map(tuple, current["pairs"])))
+    if prior_pairs is not None:
+        prior_pairs.update(base_pairs)  # Private local display only. Reuse the same scan.
     for field in ("candidates", "coverage_notes"):
         # Match once per occurrence, preserving the scanner's confidence order.
         remaining = Counter(identity(item, previous) for item in base[field])
@@ -124,6 +144,13 @@ def compare_snapshots(current, documents, base_path, project):
                 added.append(item)
         counts["unchanged_" + field] = len(current[field]) - len(added)
         counts["absent_" + field] = sum(remaining.values())
+        if field == "candidates" and prior_alerts is not None and counts["absent_candidates"]:
+            # Private local display only. Repeated identical evidence has no
+            # reliable mapping between snapshots. Show every possible source.
+            for item in base[field]:
+                if remaining[identity(item, previous)]:
+                    refs = tuple(reference(e) for e in item["evidence"])
+                    prior_alerts.append((item["rule"], refs))
         current[field] = added
     return counts
 
@@ -144,10 +171,19 @@ def summary(report, counts):
                       f"{quantity(counts['base_files'], 'guide')}. "
                       f"Unchanged findings include {quantity(counts['unchanged_candidates'], 'candidate')} and "
                       f"{quantity(counts['unchanged_coverage_notes'], 'coverage note')}."])
+        if counts["edited_guides"]:
+            lines.extend(["", f"**Read the guide changes.** Review {quantity(counts['edited_guides'], 'guide')} "
+                          "added, modified or removed. A change can affect instructions even when no rule fires."])
+        if counts["unpaired_edits"]:
+            lines.extend(["", f"**Edits with no comparison partner** · {counts['unpaired_edits']}. "
+                          "Check the changed guides in the proposal and removed guides in the base. "
+                          "Verify directory scope and file patterns manually."])
         if counts["absent_candidates"] or counts["absent_coverage_notes"]:
             lines.append(f"The proposal no longer shows {quantity(counts['absent_candidates'], 'candidate')} and "
                          f"{quantity(counts['absent_coverage_notes'], 'coverage note')}. "
-                         "Removed guides and changes of scope can also hide earlier findings.")
+                         "Removed guides and changes of scope can also hide earlier findings. "
+                         "Formatting changes can do this even when both guides are still compared. "
+                         "Check both original instructions before closing an issue.")
         if not counts["base_pairs"]:
             lines.extend(["", "**No comparable base pair.** Confirm the base checkout. "
                           "Every proposal conflict is being reviewed."])
@@ -155,6 +191,9 @@ def summary(report, counts):
             lines.extend(["", f"**Check lost coverage.** The scanner could no longer compare "
                           f"{quantity(counts['lost_pairs'], 'base pair')}. "
                           "Check deletions, renames and scope changes."])
+            if counts["pairs"] == counts["base_pairs"]:
+                lines.append("The total stayed the same because new pairs replaced lost ones. "
+                             "Compare both scans' `pairs` lists privately with `--format json`.")
     elif comparison == "unavailable":
         lines.extend(["", "**Comparison unavailable.** Showing all observed proposal findings. "
                       f"The base scan was {counts['base_status']} "

@@ -7,7 +7,8 @@
 - **Review a project** with the [offline checker](downloads/v0.4.0/context-clash-review.pyz) or [download an example report](downloads/v0.4.0/context-clash-demo.html).
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
-- **Add it to a team workflow** with the [GitHub Action](docs/action.md) or [CLI and pre-commit hook](docs/install.md). Both integrations are advisory by default and omit guide text from their output.
+- **Add it to a team workflow** with the [GitHub Action](docs/action.md) or [pre-commit hook](docs/install.md#optional-pre-commit-hook). Both are advisory by default. The hook reports counts and status. Action summaries can reveal relative paths. Run the full CLI privately because it can print guide text.
+- **Try the [0.4.1.dev6 advisory preview](downloads/v0.4.1.dev6/context-clash-review.pyz)** for test settings and exclusive file destinations. It can catch instructions that send the same named report to two different files. Inspect the scope and intent manually. A clean result can miss other conflicts.
 - **Focus on a pull request** with [two snapshots](docs/action.md#compare-two-snapshots). The unreleased Action option checks each disagreement within a rule, hides unchanged evidence and flags lost guide coverage. Try `python3 examples/compare_snapshots.py --grouped` locally.
 - **Evaluate a detector** with the [interactive scorecard](https://aditi-p31.github.io/context-clash/). Compare your predictions against three published baselines on 149 held-out file pairs. The CSV stays in your browser.
 
@@ -19,13 +20,31 @@ In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independen
 
 Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
 
+**Use a private terminal.** Even with `--html`, the CLI prints evidence lines to standard output. Skipped paths can appear on standard error.
+
 ```sh
 python3 context-clash-review.pyz /path/to/project --html review.html
 ```
 
 Open `review.html`. Select a finding, read both source lines, then check whether the same person or tool must follow both instructions under the same conditions. A repository may require separate test commands for mobile and server code. If both commands apply to the same task, check whether they are aliases or whether one guide is stale.
 
-**Keep the output private.** A report can include full text from compared guides and files linked from coverage notes. Terminal output and JSON can include entire source lines, including inline comments. Discovery can include Git-ignored guides. HTML reports are created with owner-only permissions on POSIX systems. Use a new filename for each HTML export. Avoid uploading reports or printing them to public CI logs for private projects.
+### Save a private review
+
+HTML can include complete compared guides and files linked from coverage notes. JSON can contain paths, headings and source lines including inline comments. Discovery can include Git-ignored guides. On POSIX, the checker creates HTML with owner-only permissions. The shell controls permissions for redirected JSON and diagnostic files.
+
+For a single checkout on macOS or Linux, run this privately next to the downloaded checker. Replace `../proposed` with your checkout path. Use trusted temporary storage outside the project. The command prints the new folder path and keeps both output streams there.
+
+~~~sh
+(
+  umask 077
+  review=$(mktemp -d "${TMPDIR:-/tmp}/context-clash.XXXXXXXX") || exit 2
+  printf 'Private review folder %s\n' "$review"
+  python3 -IB context-clash-review.pyz "../proposed" --format json \
+    --html "$review/review.html" >"$review/review.json" 2>"$review/diagnostics.txt"
+)
+~~~
+
+Check the command's exit status and the JSON `status`. A failed or incomplete run can leave reports behind. Keep the entire folder out of shared logs and uploads. This scan describes one checkout. A complete report cannot resolve an unavailable two-checkout comparison. Review the original job separately.
 
 ### Check which guides load
 
@@ -134,14 +153,21 @@ npm run ui-test
 
 Both point to `apps/web/package.json`. Simple relative directory changes accumulate within a shell block and reset at the closing fence. The scanner reads the text without executing the commands. Inspect dynamic paths, parent directories, package-manager flags, conditional commands and shell variables manually. A matching pair of script bodies cannot establish runtime equivalence.
 
-**Source preview 0.4.1.dev3.** When one root guide uses `cd apps/web` and the other names the package in prose, a shared command in `apps/admin` can no longer hide a missing web alias. Use `python3 context_clash_review.py /path/to/project --fail-on any` from this checkout to try the rule. The v0.4.0 download predates this check. Keep findings advisory for uncertain locations.
+**Source preview 0.4.1.dev6.** When one root guide uses `cd apps/web` and the other names the package in prose, a shared command in `apps/admin` can no longer hide a missing web alias. Use `python3 context_clash_review.py /path/to/project --fail-on any` from this checkout to try the rule. The v0.4.0 download predates this check. Keep findings advisory for uncertain locations.
+
+**Compare the settings each guide requires for the same test job.** For example, one guide might say “Run the API integration tests with `TZ=UTC`.” Another might say “For the API integration tests, set `TZ=Europe/Paris`.” This preview flags the pair for review under `test-environment`. Confirm the target job, timezone and matrix entries with the team. This rule reads guide text. It does not run tests or inspect a job’s actual environment. Keep the full report private because it quotes the original lines.
+
+The check compares explicit inline assignments for the same named tests under matching headings and list introductions within one guide root. It recognizes selected values of `TZ`, `NODE_ENV`, `PYTHONHASHSEED`, `RUST_TEST_THREADS`, `OMP_NUM_THREADS`, `RAYON_NUM_THREADS`, `LANG` and `LC_ALL`. It skips ambiguous lists of values for one setting. Check for equivalent names such as `US/Eastern` and `America/New_York`. The reader can strip Markdown emphasis even within an assignment, so verify the quoted source. Conditions, shell scripts, paraphrases and differently named jobs can go undetected.
 
 Duplicate manifest keys, nonstandard constants such as `NaN` and non-string script values prevent alias confirmation. A full scan leaves a review candidate. A [two-snapshot comparison](docs/action.md#compare-two-snapshots) marks a required invalid manifest as incomplete. If a package edit is the only change, use the two snapshots or scan the whole tree.
+
+Removing only the backticks around one assignment can hide the warning even if the conflict remains. [Recheck disappeared findings](docs/action.md#compare-two-snapshots) against both original lines before closing an issue.
 
 ### Interpret the findings
 
 - **Strong** marks a direct pattern such as the same command being required and prohibited. Context can still make both instructions correct.
 - **Review** marks possible differences in tasks, runtime versions, package managers, framework choices, branches, file policies, naming or validation. The checker also compares import boundaries, file types, protected artifacts, writing languages, API success codes, final container images, locale catalogs and tenant filters. Follow the suggested check before changing a guide.
+- **Exclusive outputs (unreleased)** can flag two directives such as “Save the audit log only as `out/audit.csv`” and “Store the audit log exclusively at `logs/audit.csv`”. The check compares literal relative filenames for a matching named output and section within the same guide root. It skips indented lines and lists with differing introductions. Confirm the workflow and working directory before changing either guide. Templates, aliases and other wording can escape this check.
 - **Semantic** marks text selected by two local models. [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) retrieves passages about a similar task. [DeBERTa](https://huggingface.co/cross-encoder/nli-deberta-v3-small) checks for contradiction in both directions. JSON includes diagnostic scores. Neither score estimates the probability of a project conflict.
 - **Related** appears only with `--broad`. The checker adds at most one pair of related passages where the default rules found nothing. This can surface paraphrases and compatible instructions alike.
 

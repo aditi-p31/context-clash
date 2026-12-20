@@ -35,6 +35,12 @@ outputs:
   lost_pairs:
     description: Base guide pairs no longer comparable in the proposal. Empty without a valid comparison.
     value: ${{ steps.review.outputs.lost_pairs }}
+  edited_guides:
+    description: Loaded guides added, removed or changed by path or decoded text. Empty without a valid comparison.
+    value: ${{ steps.review.outputs.edited_guides }}
+  unpaired_edits:
+    description: Changed guides in no proposal pair, plus removed guides in no base pair. Empty without a valid comparison.
+    value: ${{ steps.review.outputs.unpaired_edits }}
   base_skipped:
     description: Limitations reported by the base scan in two-checkout mode.
     value: ${{ steps.review.outputs.base_skipped }}

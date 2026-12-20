@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from clash_artifacts import artifact_facts
+from clash_artifacts import artifact_facts, exclusive_output
 from clash_commands import NEGATIVE, commands, managers
 from clash_contrast import claim, index_claims
 from clash_markdown import MAX_LINE, Passage, front_matter, passages
@@ -240,11 +240,17 @@ def policies(p, text, plain):
         if re.search(r"(?i)\b(?:if|unless|when|except|only|instead)\b", plain):
             continue
         yield "ban", "JavaScript", ban[1].lower(), ""
+    output = exclusive_output(p, text)
+    if output:
+        # Otherwise PLACE can interpret "only" as part of the artifact name.
+        subject, path = output
+        yield "exclusive-output", subject, path, ""
     if not re.search(r"(?i)\b(?:never|do not|avoid|not|don't|can|could|may|either)\b", text):
         for match in PLACE.finditer(text):
             subject = match[1].lower().strip().rstrip("s")
             if "/" in match[2] or "." in match[2]:
-                yield "location", subject, match[2].lstrip("./"), ""
+                # Preserve location comparisons with other directive forms.
+                yield "output-location" if output else "location", subject, match[2].lstrip("./"), ""
     for prefix in PREFIX.finditer(text):
         yield "universal", prefix[1].lower().rstrip("s"), prefix[2], ""
     if "prefix" in p.table:
@@ -317,6 +323,8 @@ def parse_document(text, *, broad=False, preferred=()):
             if scope is None:
                 scope = scope_of(p)
             key = (kind, subject, value.casefold() if kind == "toolchain" else value, scope, directory)
+            if kind in {"exclusive-output", "test-environment"}:
+                key += (p.section, p.introduction, p.original[:1].isspace())
             if key in seen:
                 # A repeated directive can be the line a maintainer just edited.
                 if p.number in preferred and seen[key] is not None:
@@ -327,6 +335,8 @@ def parse_document(text, *, broad=False, preferred=()):
             seen[key] = None
             if kind in {"mention", "replaced"}:
                 topic = "command"
+            elif kind == "output-location":
+                topic = "location"
             elif kind in {"universal", "exception"}:
                 topic = "prefix"
             elif kind in {"manager", "install", "ban"}:

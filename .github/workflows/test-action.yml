@@ -5,9 +5,16 @@ on:
     paths:
       - "*.py"
       - "action.yml"
+      - "LICENSE"
+      - "pyproject.toml"
+      - ".pre-commit-hooks.yaml"
       - "scripts/**"
       - "examples/**"
-      - "tests/test_action.py"
+      - "tests/**"
+      - "benchmarks/**"
+      - "docs/demo.html"
+      - "downloads/*/context-clash-review.pyz"
+      - "downloads/*/context-clash-demo.html"
       - ".github/workflows/test-action.yml"
 
 permissions:
@@ -22,8 +29,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Exercise isolated checkouts, runner files and failure cases
-        run: python3 -I -S -B -m unittest discover -s tests -p 'test_action.py' -v
+      - name: Test the scanner, Action, hook, package manifest and current zipapp
+        run: |
+          # Require the TOML reader so the package comparison cannot silently skip.
+          python3 -I -S -B -c 'import tomllib'
+          python3 -I -S -B -m unittest discover -s tests -t . -v
       - name: Check script aliases and grouped findings on synthetic snapshots
         run: |
           python3 -I -S -B examples/compare_snapshots.py

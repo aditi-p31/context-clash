@@ -16,6 +16,7 @@ class Passage:
     directory: str = ""
     table: tuple = ()
     fence_caption: str = ""
+    introduction: str = ""
 
     def evidence(self, path):
         return {"path": path, "line": self.number, "text": self.original, "section": self.section}
@@ -209,6 +210,7 @@ def passages(lines, start=0, *, line_limit=None):
     table = ()
     previous = ""
     ban_list = ""
+    list_intro = None
     for index in range(start, len(lines)):
         original = lines[index]
         line, inside = _visible(original, inside)
@@ -240,6 +242,7 @@ def passages(lines, start=0, *, line_limit=None):
             continue
         if marker:
             ban_list = ""
+            list_intro = None
             fence = marker[1]
             language = (marker[2].strip().lower().split() or [""])[0]
             if HISTORY.search(previous) or CAUTION.search(previous) or CAUTION.search(section):
@@ -257,6 +260,7 @@ def passages(lines, start=0, *, line_limit=None):
         heading = HEADING.match(line)
         if heading:
             ban_list = ""
+            list_intro = None
             level, title = len(heading[1]), heading[2].strip("*")
             headings = [(n, t) for n, t in headings if n < level] + [(level, title[:180])]
             section = " / ".join(t for _, t in headings)
@@ -271,8 +275,14 @@ def passages(lines, start=0, *, line_limit=None):
             continue
         body = LIST.sub("", line).strip()
         context = section
-        lead_in = previous if paragraph and previous.rstrip("* ").endswith(":") else ""
+        lead_in = previous if previous.rstrip("* ").endswith(":") else ""
+        introduction = lead_in
         if LIST.match(line):
+            # Keep a list's lead-in separate from its heading so other rules
+            # retain their original scope and evidence.
+            if list_intro is None or lead_in:
+                list_intro = previous
+            introduction = list_intro
             if NEG_HEADING.fullmatch(previous.strip("* ")):
                 ban_list = previous.strip("* ")
             if ban_list:
@@ -281,6 +291,7 @@ def passages(lines, start=0, *, line_limit=None):
                 body = "Do not " + body
         else:
             ban_list = ""
+            list_intro = None
         previous = body
         if body.count("|") >= 2:
             if index + 1 < len(lines) and re.fullmatch(r"[\s|:-]+", lines[index+1]) and "|" in lines[index+1]:
@@ -299,4 +310,4 @@ def passages(lines, start=0, *, line_limit=None):
             for sentence in _sentences(body):
                 yield Passage(index + 1, original, context, sentence)
             continue
-        yield Passage(index + 1, original, context, body, table=table)
+        yield Passage(index + 1, original, context, body, table=table, introduction=introduction)

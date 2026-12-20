@@ -1,6 +1,7 @@
-"""Concrete localization files and required tenant filters in project guides."""
+"""Concrete outputs, localization files and required tenant filters in guides."""
 
 import re
+from pathlib import PurePosixPath
 
 _QUALIFIED = re.compile(
     r"(?i)\b(?:if|unless|except|optional(?:ly)?|can|may|might|could|alternatively|or|"
@@ -31,6 +32,26 @@ _BINDING = re.compile(
     r"(?:\s+(?:(?:all|each|every)\s+)?(?:tenant\s+)?(?:data|rows?|quer(?:y|ies)))?\s+(?:by|on|via|using))"
     r"\s+(?:the\s+)?[`\"]?(?:[a-z_]\w*\.)?([a-z_][a-z0-9_]{1,62})\b")
 _KEY = re.compile(r"(?:_(?:id|key|uuid|ref|code|slug)|Id|ID|Key|Uuid|UUID|Ref|Code|Slug)$")
+
+_OUTPUT = re.compile(
+    r"(?i)(?:always )?(?:write|save|store) the (?:same )?"
+    r"((?:[a-z][\w-]{0,30} ){0,4}(?:report|log|summary|manifest|schema|index|trace)) "
+    r"(?:only|exclusively) (?:to|at|as) `([\w./-]{1,180})`[.!]?")
+
+
+def exclusive_output(p, text):
+    """Require one named artifact and a literal relative file on a directive line."""
+    match = _OUTPUT.fullmatch(text)
+    if not match or p.table:
+        return
+    context = p.section + " " + p.introduction
+    if (_QUALIFIED.search(context) or _QUALIFIED.search(match[1])
+            or re.search(r"(?i)\b(?:forbidden|prohibited|when|only after)\b", context)):
+        return
+    path = PurePosixPath(match[2])
+    if path.is_absolute() or ".." in path.parts or not path.suffix or match[2].endswith(("/", "/.")):
+        return
+    return match[1].casefold(), str(path)
 
 
 def artifact_facts(p):

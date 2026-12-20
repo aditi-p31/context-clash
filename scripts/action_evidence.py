@@ -51,6 +51,10 @@ def _members(left, right, paths):
             continue
         for a, b in _comparisons(key[0], facts, right.facts[key], paths):
             context = tuple((f.scope, f.directory) for f in (a, b))
+            # The same directives can move to another workflow when only
+            # their list introductions change. Keep this evidence private.
+            if key[0] in {"exclusive-output", "test-environment"}:
+                context += (a.source.introduction, b.source.introduction)
             yield (Document(left.globs, {key: [a]}, uncertain=left.uncertain),
                    Document(right.globs, {key: [b]}, uncertain=right.uncertain),
                    context)

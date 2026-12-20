@@ -133,10 +133,82 @@ def _contracts(text):
             yield "final-image", "final stage", bases[0], ""
 
 
+# Keep the project or suite name. Two test jobs sharing a variable can
+# legitimately need different settings. Accept whole, direct instructions only.
+_TEST_JOB = (r"(?:(?:the|all|each|every) )?((?:[a-z][\w-]{0,24} ){0,4}?)"
+             r"(?:tests?|test (?:runs?|suites?|jobs?|executions?)|suite)")
+_VALUE = r"`[A-Z][A-Z_0-9]{0,31}=[A-Z0-9_+./-]{1,80}`"
+_VALUES = rf"({_VALUE}(?:(?:, | and ){_VALUE}){{0,3}})"
+_SET = r"(?:(?:you must|must|always) )?(?:set|use|export)"
+_FOR_JOB = re.compile(rf"(?i)for {_TEST_JOB},? {_SET} {_VALUES}[.!]?")
+_RUN_JOB = re.compile(rf"(?i)(?:you must |must |always )?run {_TEST_JOB} with {_VALUES}[.!]?")
+_REQUIRES = re.compile(rf"(?i){_TEST_JOB} (?:must (?:run with|use|have)|requires?) {_VALUES}[.!]?")
+_SET_FOR = re.compile(rf"(?i){_SET} {_VALUES} (?:for|(?:before|when) running|to run) {_TEST_JOB}[.!]?")
+_REQUIRED = re.compile(rf"(?i){_VALUES} (?:is|are) (?:mandatory|required) for {_TEST_JOB}[.!]?")
+_TEST_CONTEXT = re.compile(r"(?i)\b(?:never|not|avoid|prohibited|forbidden|when|unless|or|"
+                           r"alternatives?|recommend\w*|suggest\w*|samples?|historical|matrix|variants?)\b")
+
+
+def _setting_value(variable, value):
+    """Normalize simple aliases and skip unknown variables or expressions."""
+    if variable == "TZ":
+        if value in {"UTC", "GMT", "Etc/UTC", "Etc/GMT", "UTC0", "GMT0", "Zulu"}:
+            return "UTC"
+        if re.fullmatch(r"[A-Z][A-Za-z_]+(?:/[A-Za-z0-9_+-]+){1,2}", value):
+            return value
+    elif variable == "NODE_ENV":
+        if re.fullmatch(r"[a-z][a-z0-9_-]*", value):
+            return value
+    elif variable in {"LANG", "LC_ALL"}:
+        if value in {"POSIX", "C"}:
+            return "C"
+        if re.fullmatch(r"(?:[a-z]{2,3}_[A-Z]{2}|C)(?:\.(?i:utf-?8))?", value):
+            return re.sub(r"(?i)\.utf-?8$", ".UTF-8", value)
+    elif variable == "PYTHONHASHSEED" and value == "random":
+        return value
+    elif re.fullmatch(r"[0-9]{1,10}", value):
+        number = int(value)
+        if variable == "PYTHONHASHSEED" and number < 2**32:
+            return str(number)
+        if variable in {"RUST_TEST_THREADS", "OMP_NUM_THREADS", "RAYON_NUM_THREADS"} and number > 0:
+            return str(number)
+
+
+def _test_environment(p, text):
+    context = p.section + " " + p.introduction
+    if p.table or p.original[:1].isspace() or _GUARD.search(context) or _TEST_CONTEXT.search(context):
+        return
+    match = _FOR_JOB.fullmatch(text) or _RUN_JOB.fullmatch(text) or _REQUIRES.fullmatch(text)
+    if match:
+        task, settings = match.groups()
+    else:
+        match = _SET_FOR.fullmatch(text) or _REQUIRED.fullmatch(text)
+        if not match:
+            return
+        settings, task = match.groups()
+    if not task and not re.search(r"(?i)\btests?\b", text.replace(settings, "")):
+        return
+    if _GUARD.search(task) or _TEST_CONTEXT.search(task):
+        return
+    # Treat repeated assignments or mixed directives as ambiguous.
+    variables = {}
+    for assignment in re.findall(r"`([^`]+)`", settings):
+        variable, raw = assignment.split("=")
+        value = _setting_value(variable, raw)
+        if value is None or variable in variables:
+            return
+        variables[variable] = value
+    task = re.sub(r"\be2e\b", "end-to-end", task.lower())
+    for variable, value in variables.items():
+        yield "test-environment", f"{variable} for {task}tests", value, ""
+
+
 def policy_facts(p):
     if p.shell or len(p.body) > 1024 or _GUARD.search(p.section):
         return
     raw = " ".join(p.body.replace("**", "").replace("’", "'").split())
+    if "=" in raw and "`" in raw:
+        yield from _test_environment(p, raw)
     for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])", raw):
         if _GUARD.search(sentence):
             continue

@@ -60,6 +60,7 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(commands, ['run: python3 -I -S -B "$GITHUB_ACTION_PATH/scripts/action_review.py"'])
         for name in ("status", "files", "pairs", "candidates", "strong", "coverage_notes", "skipped",
                      "comparison", "comparison_issue", "base_status", "base_files", "base_pairs", "lost_pairs",
+                     "edited_guides", "unpaired_edits",
                      "base_skipped", "unchanged_candidates",
                      "absent_candidates", "unchanged_coverage_notes", "absent_coverage_notes"):
             self.assertIn("value: ${{ steps.review.outputs." + name + " }}", manifest)
@@ -85,6 +86,159 @@ class ActionTests(unittest.TestCase):
         self.assertIn("AGENTS.md:3", self.markdown)
         self.assertIn("New or changed", self.markdown)
         self.assertEqual(self.paired("strong"), changed)
+
+    def test_changed_output_scope_is_new_without_disclosing_the_introduction(self):
+        def outputs(folder, platform, shift=""):
+            intro = shift + f"## Reports\nFor {platform} private-workflow only:\n- "
+            self.guides(folder, intro + "Save the audit log only as `logs/a.tsv`.",
+                        intro + "Store the audit log exclusively at `results/b.tsv`.")
+
+        outputs("base", "Windows")
+        outputs("proposal", "Windows", "\n")
+        same = self.paired("any")
+        self.assertEqual((same["candidates"], same["unchanged_candidates"]), ("0", "1"))
+        outputs("proposal", "Linux")
+        changed = self.paired("any", code=1)
+        self.assertEqual((changed["candidates"], changed["unchanged_candidates"],
+                          changed["absent_candidates"], changed["strong"]), ("1", "0", "1", "0"))
+        self.assertIn("exclusive-output", self.markdown)
+        for marker in ("Windows", "Linux", "private-workflow", "a.tsv", "b.tsv"):
+            self.assertNotIn(marker, self.markdown + self.log)
+
+    def test_environment_edits_are_advisory_and_keep_values_private(self):
+        a = "Run the integration tests with `TZ=UTC`."
+        b = "For integration tests, set `TZ=Europe/Rome`."
+        prefix = "For nightly jobs:\n- "
+        self.guides("base", prefix + a, prefix + a)
+        self.guides("proposal", prefix + a, prefix + b)
+        for gate, code in (("never", 0), ("strong", 0), ("any", 1)):
+            result = self.paired(gate, code=code)
+            self.assertEqual((result["candidates"], result["strong"]), ("1", "0"))
+            self.assertIn("test-environment", self.markdown)
+            for token in ("Europe/Rome", "UTC", "nightly"):
+                self.assertNotIn(token, self.log + self.markdown + str(result))
+        self.guides("base", prefix + a, prefix + b)
+        self.assertEqual(self.paired("any")["unchanged_candidates"], "1")
+        new = "For release jobs:\n- "
+        self.guides("proposal", new + a, new + b)
+        changed = self.paired("any", code=1)
+        self.assertEqual((changed["candidates"], changed["absent_candidates"]), ("1", "1"))
+        self.guides("proposal", new + a, prefix + b)
+        self.assertEqual(self.paired("any")["candidates"], "0")
+
+    def test_lost_test_setting_requests_review_without_sharing_base_lines(self):
+        first = "\nRun the parser tests with `OMP_NUM_THREADS=2`."
+        other = "\n\nFor the parser tests, set `OMP_NUM_THREADS=5`."
+        self.guides("base", first, other)
+        self.guides("proposal", first, other.replace("`", ""))
+        result = self.paired("any")
+        self.assertEqual((result["candidates"], result["absent_candidates"], result["lost_pairs"]),
+                         ("0", "1", "0"))
+        self.assertIn("Formatting changes", self.markdown)
+        for token in ("parser tests", "OMP_NUM_THREADS", "test-environment", "AGENTS.md:2", "CLAUDE.md:3"):
+            self.assertNotIn(token, self.log + self.markdown + str(result))
+        with patch.object(sys, "path", sys.path.copy()):
+            review = runpy.run_path(str(ACTION / "scripts/action_review.py"))
+        root = self.project / "proposal"
+        docs, skipped = review["load_project"](root)
+        report = review["scan_documents"](docs, skipped, root=root)
+        prior = []
+        counts = review["compare_snapshots"](report, docs, self.project / "base", root, prior_alerts=prior)
+        self.assertEqual(prior, [("test-environment", ("`AGENTS.md:2`", "`CLAUDE.md:3`"))])
+        self.assertNotIn("AGENTS.md:2", str(counts) + str(report))
+
+    def test_ambiguous_absence_offers_all_base_locations_without_choosing_a_duplicate(self):
+        self.guides("base", "Use Node.js 18.\nUse Node.js 18.")
+        self.guides("proposal")
+        with patch.object(sys, "path", sys.path.copy()):
+            review = runpy.run_path(str(ACTION / "scripts/action_review.py"))
+        root = self.project / "proposal"
+        docs, skipped = review["load_project"](root)
+        report = review["scan_documents"](docs, skipped, root=root)
+        compare = review["compare_snapshots"]
+
+        # The parser normally deduplicates repeated directives. Supply both
+        # observations to exercise the comparison's occurrence matching.
+        def repeated(data, files, folder):
+            items = review["observations"](data, files, folder)
+            if folder == root:
+                return items
+            left, right = items[0]["evidence"]
+            return items + [dict(items[0], evidence=[dict(left, line=2, end_line=2), right])]
+
+        prior = []
+        with patch.dict(compare.__globals__, observations=repeated):
+            counts = compare(report, docs, self.project / "base", root, prior_alerts=prior)
+        self.assertEqual((counts["absent_candidates"], counts["unchanged_candidates"]), (1, 1))
+        self.assertEqual([refs[0] for _, refs in prior], ["`AGENTS.md:1`", "`AGENTS.md:2`"])
+
+    def test_quiet_edit_still_needs_review(self):
+        self.guides("base", "See the confidential approval guide.", "Release notes are optional.")
+        self.guides("proposal", "See the confidential approval guide.", "Release notes require signoff.")
+        result = self.paired("any")
+        self.assertEqual((result["candidates"], result["edited_guides"]), ("0", "1"))
+        self.assertIn("Read the guide changes", self.markdown)
+        self.assertNotIn("signoff", self.markdown + self.log + str(result))
+        self.put("proposal/GEMINI.md", "")
+        self.assertEqual(self.paired()["edited_guides"], "2")
+        self.put("base/GEMINI.md", "")
+        self.assertEqual(self.paired()["edited_guides"], "1")
+        self.guides("base", "See the confidential approval guide.", "Release notes require signoff.")
+        self.assertEqual(self.paired()["edited_guides"], "0")
+        self.assertNotIn("Read the guide changes", self.markdown)
+        (self.project / "proposal" / "GEMINI.md").unlink()
+        self.assertEqual(self.paired()["edited_guides"], "1")
+
+    def test_unrelated_pair_cannot_establish_coverage_for_an_edit(self):
+        for snapshot in ("base", "proposal"):
+            self.put(snapshot + "/web/AGENTS.md", "Old text.")
+            self.put(snapshot + "/web/CLAUDE.md", "Old text.")
+        path = "private-service/AGENTS.md"
+        self.put("proposal/" + path, "Private passage.")
+        for gate in ("never", "strong", "any"):
+            result = self.paired(gate)
+            self.assertEqual((result["status"], result["pairs"], result["lost_pairs"],
+                              result["candidates"], result["edited_guides"], result["unpaired_edits"]),
+                             ("complete", "1", "0", "0", "1", "1"))
+            self.assertIn("no comparison partner", self.markdown)
+            for marker in ("private-service", "Private passage"):
+                self.assertNotIn(marker, self.markdown + self.log + str(result))
+        self.put("base/" + path, "Private passage.")
+        self.assertEqual(self.paired()["unpaired_edits"], "0")
+        self.assertNotIn("no comparison partner", self.markdown)
+        self.put("proposal/" + path, "Revised passage.")
+        self.assertEqual(self.paired()["unpaired_edits"], "1")
+        peer = self.put("proposal/private-service/GEMINI.md", "Revised passage.")
+        self.assertEqual(self.paired()["unpaired_edits"], "0")
+        peer.unlink()
+        (self.project / "proposal" / path).unlink()
+        self.assertEqual(self.paired()["unpaired_edits"], "1")
+        self.assertNotIn("unpaired_edits", self.review())
+
+    def test_selector_change_replaces_a_partner_without_changing_totals(self):
+        for folder, selector in (("base", "go"), ("proposal", "js")):
+            self.put(f"{folder}/AGENTS.md", "Record the owner.")
+            for rule, ext in (("backend", "go"), ("frontend", "js"), ("release", selector)):
+                self.put(f"{folder}/.github/instructions/{rule}.instructions.md",
+                         f"---\napplyTo: '*.{ext}'\n---\nPrivate review note.")
+        result = self.paired("any")
+        self.assertEqual((result["base_pairs"], result["pairs"], result["lost_pairs"],
+                          result["edited_guides"], result["unpaired_edits"], result["candidates"]),
+                         ("4", "4", "1", "1", "0", "0"))
+        self.assertIn("new pairs replaced lost ones", self.markdown)
+        for marker in (".instructions.md", "Private review note"):
+            self.assertNotIn(marker, self.markdown + self.log + str(result))
+        (self.project / "proposal/.github/instructions/frontend.instructions.md").unlink()
+        self.assertGreater(int(self.paired("any")["lost_pairs"]), 0)
+        self.assertNotIn("new pairs replaced lost ones", self.markdown)
+
+    def test_relocated_pair_can_have_no_unpaired_edits(self):
+        for snapshot, folder in (("base", "billing"), ("proposal", "finance")):
+            self.put(f"{snapshot}/{folder}/AGENTS.md", "Run tests.")
+            self.put(f"{snapshot}/{folder}/CLAUDE.md", "Run tests.")
+        result = self.paired("any")
+        self.assertEqual((result["edited_guides"], result["lost_pairs"], result["unpaired_edits"]),
+                         ("4", "1", "0"))
 
     def test_prior_strong_findings_do_not_fail_the_comparison(self):
         for folder in ("base", "proposal"):
@@ -496,6 +650,8 @@ class ActionTests(unittest.TestCase):
         self.assertEqual((result["base_status"], result["comparison"], result["candidates"]),
                          ("incomplete", "unavailable", "1"))
         self.assertNotIn("lost_pairs", result)
+        self.assertNotIn("edited_guides", result)
+        self.assertNotIn("unpaired_edits", result)
         self.assertNotIn("unchanged_candidates", result)
         self.assertIn("Cannot enforce", self.log)
         self.assertEqual(result["comparison_issue"], "evidence-limit")

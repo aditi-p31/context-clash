@@ -18,6 +18,114 @@ class ProjectPolicies(unittest.TestCase):
                 for span, src in zip(alerts[0]["evidence"], (a, b)):
                     self.assertEqual(src.splitlines()[span["line"] - 1], span["text"])
 
+    def test_environment_needs_an_explicit_value_and_suite(self):
+        for a, b in (("TZ=UTC", "TZ=America/Toronto"),
+                     ("NODE_ENV=production", "NODE_ENV=test"),
+                     ("RUST_TEST_THREADS=4", "RUST_TEST_THREADS=1"),
+                     ("PYTHONHASHSEED=0", "PYTHONHASHSEED=random")):
+            left = f"For unit tests, set `{a}`."
+            right = f"Run the unit suite with `{b}`."
+            self.pair(left, right, "test-environment")
+            self.pair(left, f"The unit tests must run with `{b}`.", "test-environment")
+            self.pair(left, right.replace("unit", "integration"))
+            self.pair(left, right.replace(b, a))
+            self.pair(left, "If debugging, " + right.lower())
+            self.pair("## Optional\n" + left, "## Optional\n" + right)
+            self.pair("## Docs\n" + left, "## CLI\n" + right)
+            self.pair("CI only:\n- " + left, "Local only:\n- " + right)
+            self.pair("CI only:\n- " + left, "CI only:\n- " + right, "test-environment")
+            self.pair(left + "\n" + right, right)
+            self.pair(left + "\n" + right, left + "\n" + right)
+            self.assertFalse(review_pair("AGENTS.md", left, "app/CLAUDE.md", right))
+
+    def test_environment_ignores_unreliable_or_equivalent_assignments(self):
+        for a, b in (("TZ=UTC", "TZ=Etc/UTC"), ("TZ=GMT", "TZ=UTC"),
+                     ("TZ=UTC", "TZ=$LOCAL"), ("TZ=UTC", "tz=Asia/Tokyo"),
+                     ("PYTHONHASHSEED=0042", "PYTHONHASHSEED=42"),
+                     ("PYTHONHASHSEED=2", "PYTHONHASHSEED=4294967296"),
+                     ("RUST_TEST_THREADS=0", "RUST_TEST_THREADS=1"),
+                     ("OTHER=alpha", "OTHER=beta")):
+            self.pair(f"Run tests with `{a}`.", f"Set `{b}` for all tests.")
+
+    def test_environment_matches_the_named_test_job(self):
+        first = "For all backend contract tests, use `LC_ALL=C` and `TZ=UTC`."
+        second = "The backend contract tests require `LC_ALL=fr_CA.UTF-8`."
+        self.pair(first, second, "test-environment")
+        self.pair(first, second.replace("backend", "frontend"))
+        self.pair(first, second.replace("contract", "migration"))
+        self.pair(first, second.replace("fr_CA.UTF-8", "POSIX"))
+        self.pair(first, second.replace("LC_ALL", "LANG"))
+        self.pair(first.replace("TZ=UTC", "LC_ALL=de_DE"), second)
+        self.pair(first.replace("TZ=UTC", "OTHER=test"), second)
+        self.pair("For local smoke tests, use `LANG=de_DE.utf8`.",
+                  "Set `LANG=de_DE.UTF-8` before running local smoke tests.")
+        self.pair("Use `OMP_NUM_THREADS=4` for numerical tests.",
+                  "`OMP_NUM_THREADS=1` is required for numerical tests.", "test-environment")
+        self.pair("Run tests with `TZ=UTC`.", "Optional tests require `TZ=Europe/Oslo`.")
+
+    def test_environment_repetitions_retain_their_headings(self):
+        one = "Set `TZ=UTC` for the integration tests."
+        two = "Set `TZ=Asia/Seoul` for the integration tests."
+        self.pair("## A\n" + one + "\n## B\n" + one, "## B\n" + two, "test-environment")
+
+    def test_exclusive_outputs_are_advisory_and_scoped(self):
+        first = "Save the audit log only as `artifacts/check.tsv`."
+        other = "Store the same audit log exclusively at `logs/check.csv`."
+        self.pair(first, other, "exclusive-output")
+        self.pair("## CI\n- " + first, "## CI\n- " + other, "exclusive-output")
+        self.pair("## Alpha\n" + first, "## Beta\n" + other)
+        self.pair("## Examples\n" + first, "## Examples\n" + other)
+        self.pair("## Prohibited\n" + first, "## Prohibited\n" + other)
+        self.assertFalse(review_pair("AGENTS.md", first, "tools/CLAUDE.md", other))
+        # Both lines also fit the older, more general location pattern.
+        write = "Write the coverage report only to `out/current.json`."
+        self.pair(write, write.replace("out/", "results/"), "exclusive-output")
+        self.pair(write, write.replace("out/", "./out/./"))
+
+    def test_exclusive_output_preserves_other_location_forms(self):
+        first = "Write the test report only to `qa/results.xml`."
+        for other in ("You must write the test report only to `ci/results.xml`.",
+                      "Store the test report only in `ci/results.xml`.",
+                      "Place the test report only under `ci/results.xml`."):
+            self.pair(first, other, "destination")
+            self.pair(first, other.replace("ci/", "qa/"))
+
+    def test_exclusive_output_list_scope(self):
+        first = "Save the test report only as `qa/test.xml`."
+        second = "Store the test report exclusively at `ci/test.xml`."
+        intro = "## Checks\nFor Windows builds only:\n"
+        other = intro.replace("Windows", "Linux")
+        self.pair(intro + "- " + first, other + "- " + second)
+        self.pair(intro + "- " + first, "## Checks\n- " + second)
+        self.pair(intro + "- Run tests.\n- " + first, other + "- Run tests.\n- " + second)
+        self.pair("- On Windows:\n  - " + first, "- On Linux:\n  - " + second)
+        self.pair("Examples:\n- " + first, "Examples:\n- " + second)
+        self.pair("Results:\n- " + first, "Results:\n- " + second, "exclusive-output")
+        self.pair(intro + "- " + first, intro + "- " + second, "exclusive-output")
+
+    def test_exclusive_output_repetitions_keep_scope(self):
+        first = "Save the audit report only as `a.pdf`."
+        second = "Save the audit report only as `b.pdf`."
+        self.pair("## One\n" + first + "\n## Two\n" + first,
+                  "## Two\n" + second, "exclusive-output")
+        self.pair("For A:\n- " + first + "\nFor B:\n- " + first,
+                  "For B:\n- " + second, "exclusive-output")
+
+    def test_exclusive_output_near_matches(self):
+        first = "Save the build manifest only as `out/build.json`."
+        for other in (
+            "Save the package manifest only as `pkg/build.json`.",
+            "Store the build manifest at `tmp/build.json`.",
+            "Never save the build manifest only as `tmp/build.json`.",
+            "Save the build manifest only as `tmp/build.json` when testing.",
+            "Save the build manifest only as `out/../out/build.json`.",
+            "Save the build manifest only as `/tmp/build.json`.",
+            "Save the build manifest only as `${dir}/build.json`.",
+            "Save the build manifest only as `OUT/build.json`.",
+            "Save the build manifest only as `tmp/build.json` or `out/build.json`.",
+        ):
+            self.pair(first, other)
+
     def test_tracking(self):
         ban = "Do not commit `.zip`, `.tar` or `.gz` files."
         self.pair(ban, "Always commit a new `.tar` file when adding a fixture.", "file-type")
