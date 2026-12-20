@@ -1,6 +1,6 @@
 # Context Clash
 
-**[Try Context Clash in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash)** · [Walkthrough](https://huggingface.co/spaces/aditiPatodiya/context-clash/blob/main/GUIDE.md) · **[Download v0.4.0](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0) · [Conflict evaluation](benchmarks/evaluation-v0.3.0.md)
+**[Try Context Clash in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash)** · [Walkthrough](https://huggingface.co/spaces/aditiPatodiya/context-clash/blob/main/GUIDE.md) · **[Download v0.4.0](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0) · [Conflict evaluation](benchmarks/evaluation-v0.3.0.md) · [LLM evaluation toolkit](https://aditi-p31.github.io/llm-evaluation-toolkit/)
 
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
