@@ -3,8 +3,10 @@
 import contextlib
 import fnmatch
 import io
+import itertools
 import json
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -17,6 +19,7 @@ import clash_facts
 import clash_inputs
 import clash_markdown
 import clash_options
+import clash_sarif
 import context_clash_review as review
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -432,13 +435,17 @@ class ReadingTests(Project):
                     self.assertEqual(scan(name, header, header, "--agents", "all"), excluded)
 
     def test_a_header_in_a_plain_guide_still_limits_scope(self):
-        """The guide says so. The scanner has the same reading on main."""
+        """Without --agents, as on main. No page of an agent names such a key for a plain guide."""
         self.put("AGENTS.md", "---\nglobs: '**/*.ts'\n---\nRun `npm ci`.\n")
         self.put("GEMINI.md", "---\nglobs: '**/*.py'\n---\nNever run `npm ci`.\n")
         self.put("w/AGENTS.md", "Be brief.\n")
-        for args in ((), ("--agents", "antigravity")):
+        for args in ((), ("--agents", "all")):
             report = self.report(*args)
             self.assertEqual((report["candidates"], report["excluded_by_scope"]), ([], 1))
+        # The Antigravity page calls these files continuously active. The Qodo page says nothing about a header.
+        for agents, found in (("antigravity", ["strong"]), ("qodo", ["review"]), ("qodo,antigravity", ["strong"])):
+            report = self.report("--agents", agents)
+            self.assertEqual(([c["confidence"] for c in report["candidates"]], report["excluded_by_scope"]), (found, 0))
 
     def test_one_always_active_rule_and_a_plain_guide_can_be_strong(self):
         self.put(".cursor/rules/a.mdc", "---\nglobs: '**/*.ts'\nalwaysApply: true\n---\nRun `npm ci`.\n")
@@ -686,6 +693,465 @@ class ReadingTests(Project):
             self.assertIn("in total", clash_inputs.load_project(self.root)[1][0]["reason"])
 
 
+# The keys that limit a rule, restated from the pages in the simplest form. The property tests hold the
+# tool against this table and against real file names, not against its own functions.
+def limiting_keys(agent, path, fields):
+    """Return the keys with patterns that limit this file for this agent, or nothing."""
+    folder = path[path.rindex("/.") + 1 if "/." in path else 0:].rpartition("/")[0]
+    keys = []
+    if folder == ".claude/rules":
+        keys = {"claude": ["paths"], "amp": ["paths", "globs"]}.get(agent, [])
+    elif folder in (".clinerules", ".cline/rules") and agent == "cline":
+        keys = ["paths"]
+    elif folder == ".github/instructions":
+        keys = ["applyTo"]
+    elif folder == ".cursor/rules" and fields.get("alwaysApply") != "true":
+        keys = ["globs"]
+    elif folder == ".kiro/steering" and fields.get("inclusion") == "fileMatch":
+        keys = ["fileMatchPattern"]
+    elif folder in (".windsurf/rules", ".devin/rules") and fields.get("trigger") == "glob":
+        keys = ["globs"]
+    elif folder == ".agents/rules" and fields.get("trigger") == "glob":
+        keys = ["globs", "glob"]
+    elif folder in (".continue/rules", ".trae/rules") and fields.get("alwaysApply") != "true":
+        picked = "description" in fields and fields.get("alwaysApply") == "false"
+        keys = [] if picked or "scene" in fields or "regex" in fields else ["globs"]
+    return [key for key in keys if key in fields]
+
+
+def matched_files(agent, path, patterns):
+    """List the files of a small world that one of the patterns matches by the rule of this agent."""
+    base = path[:path.index("/.") + 1] if "/." in path else ""
+    found = set()
+    for pattern in patterns:
+        if agent == "amp" or (agent in ("antigravity", "claude", "kiro") and "/" not in pattern):
+            pattern = "**/" + pattern
+        text = re.escape(pattern).replace(r"\*", "*").replace("**/", "\0").replace("**", "\1").replace("*", "[^/]*")
+        text = text.replace("\0", "(?:.*/)?").replace("\1", ".*")
+        found |= {name for name in WORLD if re.fullmatch(re.escape(base) + text, name)}
+    return found
+
+
+WORLD = [folder + name for folder in ("", "src/", "lib/", "src/a/", "lib/a/", "docs/", "apps/web/", "apps/web/src/",
+                                      "apps/web/lib/", "apps/web/src/a/", "src/lib/", "lib/src/", "src/lib/a/",
+                                      "apps/api/", "apps/api/src/")
+         for name in ("a.ts", "a.py", "a.test.ts", "a.md", "Makefile", "x")]
+PATTERNS = ("**/*.ts", "**/*.py", "*.ts", "*.md", "src/**", "lib/**", "src/**/*.ts", "lib/**/*.py", "src/a.ts",
+            "lib/a.py", "a.ts", "Makefile", "docs/*.md", "apps/web/**", "apps/api/**", "src/a", "**/*.test.ts")
+LIKELY_APART = (("**/*.ts", "src/**", "src/**/*.ts", "src/a.ts", "a.ts", "src/a/**"),
+                ("**/*.py", "lib/**", "lib/**/*.py", "lib/a.py", "docs/*.md", "Makefile"))
+RULE_FILES = {
+    ".claude/rules/%s.md": ("claude", "amp", "grok"), "apps/web/.claude/rules/%s.md": ("claude", "grok"),
+    ".cursor/rules/%s.mdc": ("cursor", "windsurf", "grok"), ".github/instructions/%s.instructions.md": ("copilot",),
+    ".clinerules/%s.md": ("cline",), ".cline/rules/%s.md": ("cline",), ".kiro/steering/%s.md": ("kiro",),
+    ".windsurf/rules/%s.md": ("windsurf",), ".devin/rules/%s.md": ("windsurf",),
+    ".agents/rules/%s.md": ("antigravity",), ".continue/rules/%s.md": ("continue",), ".trae/rules/%s.md": ("trae",),
+    ".augment/rules/%s.md": ("augment",), ".amazonq/rules/%s.md": ("amazonq",), ".grok/rules/%s.md": ("grok",),
+    ".kilocode/rules/%s.md": ("kilo",), ".roo/rules/%s.md": ("roo",), ".junie/rules/%s.md": ("junie",),
+}
+NO_LIMIT = (".augment", ".amazonq", ".grok", ".kilocode", ".roo", ".junie")
+SWITCHES = {".kiro": ("inclusion", ("fileMatch", "fileMatch", "always", "manual")),
+            ".windsurf": ("trigger", ("glob", "glob", "always_on", "manual")),
+            ".devin": ("trigger", ("glob", "glob", "always_on", "manual")),
+            ".agents": ("trigger", ("glob", "glob", "always_on", "manual")),
+            ".cursor": ("alwaysApply", ("false", "true")), ".continue": ("alwaysApply", ("false", "true")),
+            ".trae": ("alwaysApply", ("false", "true")), ".augment": ("type", ("always_apply", "manual"))}
+OWN_KEY = {".claude": "paths", ".clinerules": "paths", ".cline": "paths", ".github": "applyTo",
+           ".kiro": "fileMatchPattern"}
+
+
+def top_folder(path):
+    return next(part for part in path.split("/") if part.startswith("."))
+
+
+class Made(object):
+    """One generated rule file: its text as bytes, its fields, and whether the header is plainly valid YAML."""
+
+    FORMS = ("none", "quoted", "quoted", "quoted", "quoted", "single", "single", "plain", "list", "plain list",
+             "flow", "unknown", "two colons", "tab", "unclosed", "mark", "crlf", "twice", "comment", "note",
+             "blank", "folded", "case", "described")
+
+    def __init__(self, rng, name, body, form=None, patterns=None, limited=False):
+        key = OWN_KEY.get(top_folder(name), "globs")
+        if not limited and rng.random() < .15:
+            key = rng.choice(("paths", "globs", "applyTo"))
+        form = form or rng.choice(self.FORMS)
+        self.form, self.fields, self.certain = form, {}, True
+        patterns = patterns or rng.sample(PATTERNS, rng.choice((1, 1, 2)))
+        lines = []
+        switch, values = SWITCHES.get(top_folder(name), ("", ()))
+        if switch and (limited or rng.random() < .75):
+            self.fields[switch] = values[0] if limited else rng.choice(values)
+            lines.append(f"{switch}: {self.fields[switch]}")
+        joined = ", ".join(patterns)
+        self.fields[key] = patterns
+        if form == "single":
+            lines.append(f"{key}: '{joined}'")
+        elif form == "plain":
+            lines.append(f"{key}: {joined}")
+            self.certain = not joined.startswith("*")
+        elif form in ("list", "plain list"):
+            mark = '"' if form == "list" else ""
+            lines += [key + ":", *(f"  - {mark}{pattern}{mark}" for pattern in patterns)]
+            self.certain = bool(mark) or not any(pattern.startswith("*") for pattern in patterns)
+        elif form == "flow":
+            lines.append(f"{key}: [" + ", ".join(f'"{pattern}"' for pattern in patterns) + "]")
+        elif form in ("unknown", "case"):
+            del self.fields[key]
+            lines.append(f'{key.upper() if form == "case" else "note"}: "{joined}"')
+        elif form == "tab":
+            lines.append(f'{key}:\t"{joined}"')
+        else:
+            lines.append(f'{key}: "{joined}"')
+        if form == "two colons":
+            lines.append("description: Use this: always")
+        elif form == "twice":
+            lines.append(lines[-1])
+        elif form == "comment":
+            lines[-1] += " # files"
+        elif form == "note":
+            lines.append("  # Some files: 'a'")
+        elif form == "blank":
+            lines.insert(rng.randint(0, len(lines)), "")
+        elif form == "folded":
+            lines += ["description: >", "  Some rules"]
+        elif form == "described":
+            lines.append("description: Some rules")
+            self.fields["description"] = "Some rules"
+        if form in ("two colons", "tab", "unclosed", "twice", "folded"):
+            self.certain = False
+        text = "---\n" + "\n".join(lines) + ("\n" if form == "unclosed" else "\n---\n") + body
+        if form == "none":
+            text, self.fields = body, {}
+        if form == "crlf":
+            text = text.replace("\n", "\r\n")
+        self.data = (b"\xef\xbb\xbf" if form == "mark" else b"") + text.encode("utf-8")
+
+
+class ScopePropertyTests(Project):
+    """The one rule of the scope with named agents, on generated projects. The seeds are fixed."""
+
+    PROJECTS = 320
+
+    def project(self, folder, rng):
+        """Write two to four rule files that contradict each other, and a plain guide."""
+        limited = rng.random() < .6
+        near = rng.choice([name for name in RULE_FILES if not limited or top_folder(name) not in NO_LIMIT])
+        names = {near % "a": "", near % "b": ""}
+        for part in "cd"[:rng.randint(0, 2)]:
+            names[rng.choice(list(RULE_FILES)) % part] = ""
+        made = {}
+        for index, name in enumerate(names):
+            body = ("Run `npm ci`.\n", "Never run `npm ci`.\n")[index % 2]
+            # Many of the projects have patterns that are likely to be apart, so that enough pairs are left out.
+            patterns = [rng.choice(LIKELY_APART[index % 2])] if limited and rng.random() < .9 else None
+            made[name] = Made(rng, name, body, patterns=patterns, limited=limited and rng.random() < .75)
+            path = Path(folder) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(made[name].data)
+        self.put("AGENTS.md", rng.choice(("Be brief.\n", "Never run `npm ci`.\n")), root=Path(folder))
+        agents = sorted({agent for name in names for start, all_agents in RULE_FILES.items()
+                         if name[:-len(start.split("%s")[1])][:-1] == start.split("%s")[0] for agent in all_agents})
+        return made, agents
+
+    def scan(self, folder, *args):
+        code, out, err = self.run_cli(folder, "--format", "json", *args)
+        self.assertEqual(err, "")
+        return json.loads(out)
+
+    def test_a_list_is_never_quieter_than_one_of_its_agents(self):
+        rng, checked = random.Random(41), 0
+        level = {"related": 0, "review": 1, "strong": 2}
+        for number in range(self.PROJECTS):
+            with tempfile.TemporaryDirectory() as folder:
+                agents = self.project(folder, rng)[1]
+                first = rng.choice(agents)
+                second = rng.choice([a for a in (agents * 3 + sorted(CASES)) if a != first])
+
+                def found(names):
+                    return {(c["rule"], *((e["path"], e["line"]) for e in c["evidence"])): level[c["confidence"]]
+                            for c in self.scan(folder, "--agents", names)["candidates"]}
+
+                together = found(first + "," + second)
+                for name in (first, second):
+                    for key, value in found(name).items():
+                        checked += 1
+                        self.assertGreaterEqual(together.get(key, -1), value, (number, first, second, key))
+        self.assertGreater(checked, 300)
+
+    def test_one_more_agent_never_lowers_a_match(self):
+        rng, checked = random.Random(45), 0
+        level = {"related": 0, "review": 1, "strong": 2}
+        names = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "AGENT.md", ".cursorrules", ".kiro/steering/a.md",
+                 ".agents/rules/a.md", ".claude/rules/a.md", ".cursor/rules/a.mdc", ".clinerules/a.md")
+        for number in range(self.PROJECTS):
+            with tempfile.TemporaryDirectory() as folder:
+                chosen = rng.sample(names, 3)
+                for name, text in zip(chosen, ("Run `npm ci`.\n", "Never run `npm ci`.\n", "Be brief.\n")):
+                    header = rng.choice(("", "---\nx: 1\n---\n", "---\nalwaysApply: true\ntrigger: always_on\n---\n"))
+                    self.put(name, header + text, root=Path(folder))
+                # A reader of each of the two guides, and then one more agent. It reads both, if there is one.
+                left, right = (sorted(clash_agents.readers(name)) for name in chosen[:2])
+                first = [rng.choice(names) for names in (left, right)]
+                more = [a for a in left if a in right and a not in first]
+                agents = [*first, rng.choice(more or [a for a in sorted(CASES) if a not in first])]
+                found = [{c["rule"]: level[c["confidence"]]
+                          for c in self.scan(folder, "--agents", ",".join(chosen))["candidates"]}
+                         for chosen in (first, agents)]
+                for rule, value in found[0].items():
+                    checked += 1
+                    self.assertGreaterEqual(found[1].get(rule, -1), value, (number, agents))
+        self.assertGreater(checked, 100)
+
+    def test_no_pair_is_left_out_without_certainty(self):
+        rng, checked = random.Random(42), 0
+        for number in range(self.PROJECTS * 3):
+            with tempfile.TemporaryDirectory() as folder:
+                made, agents = self.project(folder, rng)
+                chosen = rng.sample(agents, rng.randint(1, min(3, len(agents))))
+                report = self.scan(folder, "--agents", ",".join(chosen))
+                compared = {frozenset(pair) for pair in report["pairs"]}
+                for a, b in itertools.combinations(report["files"], 2):
+                    if frozenset((a, b)) in compared:
+                        continue
+                    readers = [set(report["agents"]["guides"][name]) for name in (a, b)]
+                    both = readers[0] & readers[1]
+                    for x, y in itertools.chain(zip(both, both),
+                                                itertools.product(readers[0] - both, readers[1] - both)):
+                        checked += 1
+                        matched = []
+                        for agent, name in ((x, a), (y, b)):
+                            case = (number, chosen, agent, name, made[name].data)
+                            self.assertTrue(made[name].certain, case)
+                            keys = limiting_keys(agent, name, made[name].fields)
+                            self.assertTrue(keys, case)
+                            matched.append(matched_files(agent, name, [p for k in keys for p in made[name].fields[k]]))
+                        self.assertFalse(matched[0] & matched[1], (number, chosen, a, b))
+        self.assertGreater(checked, 100)
+
+    def test_quoted_patterns_that_cannot_meet_stay_out_for_one_agent(self):
+        rng, seen = random.Random(43), set()
+        rows = [(name, agent) for name, agents in RULE_FILES.items() for agent in agents
+                if top_folder(name) not in NO_LIMIT and not (agent == "grok" and ".claude" in name)]
+        apart = [("**/*.ts", "**/*.py"), ("src/**/*.ts", "lib/**/*.py"), ("*.ts", "*.md"), ("src/**", "lib/**"),
+                 ("src/a/**", "src/b/**"), ("docs/*.md", "src/**/*.ts")]
+        for number in range(self.PROJECTS):
+            name, agent = rows[number % len(rows)]
+            # Amp matches a pattern in any folder, so only the file type can keep two patterns apart.
+            pair = list(rng.choice(apart[:3] if agent == "amp" else apart))
+            rng.shuffle(pair)
+            forms = [rng.choice(("quoted", "single", "list", "flow", "mark", "crlf", "comment", "note", "blank")) for _ in pair]
+            with self.subTest(number=number, agent=agent, name=name, pair=pair, forms=forms), \
+                    tempfile.TemporaryDirectory() as folder:
+                for part, pattern, form, text in zip("ab", pair, forms, ("Run", "Never run")):
+                    path = Path(folder) / (name % part)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(Made(rng, name, f"{text} `npm ci`.\n", form, [pattern], limited=True).data)
+                report = self.scan(folder, "--agents", agent)
+                self.assertEqual((report["excluded_by_scope"], report["candidates"], report["coverage_notes"]),
+                                 (1, [], []))
+                seen.add((name, agent))
+        self.assertEqual(seen, set(rows))
+
+    def test_a_scan_without_named_agents_equals_the_scanner(self):
+        rng = random.Random(44)
+        old = [name for name in RULE_FILES if top_folder(name) in (".claude", ".cursor", ".github")]
+        for number in range(self.PROJECTS):
+            with tempfile.TemporaryDirectory() as folder:
+                for index, start in enumerate(rng.choices(old, k=3)):
+                    name = start % "abc"[index]
+                    path = Path(folder) / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(Made(rng, name, ("Run `npm ci`.\n", "Never run `npm ci`.\n")[index % 2]).data)
+                self.put("AGENTS.md", "Be brief.\n", root=Path(folder))
+                for args in ((), ("--format", "json")):
+                    args = (folder, "--fail-on", "strong", *args)
+                    before = self.run_cli(*args, run=old_main)
+                    self.assertEqual(self.run_cli(*args), before, number)
+                    self.assertEqual(self.run_cli(*args, "--agents", "all"), before, number)
+
+
+class HeaderTests(Project):
+    def two(self, name, first, second, agents, *more):
+        """Scan two contradicting rules with these headers. Return the exit code, the report and the text."""
+        with tempfile.TemporaryDirectory() as folder:
+            for part, header, text in (("a", first, "Run"), ("b", second, "Never run")):
+                self.put(name % part, f"---\n{header}\n---\n{text} `npm ci`.\n", root=Path(folder))
+            self.put("AGENTS.md", "Be brief.\n", root=Path(folder))
+            args = (folder, "--fail-on", "any", "--agents", agents, *more)
+            code, out, _ = self.run_cli(*args, "--format", "json")
+            return code, json.loads(out), self.run_cli(*args)[1]
+
+    def test_a_header_that_may_not_be_valid_yaml_never_hides_a_pair(self):
+        """The pages of Claude Code and Cline say that such a rule loads. The other pages are silent."""
+        claude, cline, amp = ".claude/rules/%s.md", ".clinerules/%s.md", ".claude/rules/%s.md"
+        cursor, copilot = ".cursor/rules/%s.mdc", ".github/instructions/%s.instructions.md"
+        for name, agents, key, best in (
+            (claude, "claude", "paths", "strong"), (cline, "cline", "paths", "strong"),
+            (amp, "amp", "paths", "review"), (claude, "amp,claude", "paths", "strong"),
+            (cursor, "cursor", "globs", "review"), (copilot, "copilot", "applyTo", "review"),
+            (".continue/rules/%s.md", "continue", "globs", "review"), (".trae/rules/%s.md", "trae", "globs", "review"),
+        ):
+            certain = ("%s: **/*.%s", "%s:\n  - **/*.%s", '%s: "**/*.%s"\ndescription: Use this: always',
+                       '%s: "**/*.%s', "# Files\n\n%s: [**/*.%s]", '%s: "**/*.%s", "x"')
+            doubt = ('%s:\t"**/*.%s"', '%s: "**/*.%s"\ndescription: >\n  Use this', '%s: "**/*.%s"\nx:\n  y: z',
+                     '%s: "**/*.%s"\nx: "\\"y\\""', '%s: ["**/*.%s"] # files')
+            for form in certain + doubt:
+                level = "review" if form in doubt else best
+                with self.subTest(agents=agents, name=name, form=form):
+                    code, report, _ = self.two(name, form % (key, "ts"), form % (key, "py"), agents)
+                    self.assertEqual([c["confidence"] for c in report["candidates"]], [level])
+                    self.assertEqual((code, report["excluded_by_scope"]), (1, 0))
+                    self.assertEqual([(n["kind"], n["path"]) for n in report["coverage_notes"]],
+                                     [("agent-header-" + ("loads" if level == "strong" else "unclear"), name % part)
+                                      for part in "ab"])
+            for form in ('%s: "**/*.%s"', "%s:\n  - '**/*.%s'  # Some files", '# x: y\n\n%s: "**/*.%s" # z\n', "%s: src/**/*.%s", "%s:\n- src/**/*.%s"):
+                with self.subTest(agents=agents, name=name, form=form):
+                    _, report, _ = self.two(name, form % (key, "ts"), form % (key, "py"), agents)
+                    self.assertEqual((report["candidates"], report["excluded_by_scope"], report["coverage_notes"]),
+                                     ([], 1, []))
+
+    def test_the_strict_check_accepts_only_plain_forms(self):
+        def read(header):
+            return clash_agents._header("---\n" + header + "\n---\nText.\n")
+
+        for header in ('a: "*x"', "a: 'it''s'", "a: src/*", "a:", "a: -x", 'a: ["*x", y]', "a: []", "a:\n- x\n- 'y'",
+                       "a:\n   - x\nb: http://x", "a-b: don't", 'a: "x" # y', "a:\n\n# x: y\n  - 'x'  # it's\n  # z\n  - y", "# x",
+                       "", "  "):
+            self.assertEqual((read(header)[0] is None, read(header)[1]), (False, False), header)
+        broken = ("a: *x", "a: %x", "a: @x", "a: `x", "a: x: y", "a: x:", 'a: "x" y', 'a: "x", "y"', "a: 'x' 'y'", 'a: "x',
+                  "a: 'x\nb: y", "a:\n  - *x", "a:\n  - x\n  - 'y", "a: [*x]", "a: ['x', y, *z]", "\n# x\na: *x # y")
+        for header in broken:
+            self.assertEqual(read(header), (None, True), header)
+        # YAML can read some of these, or not every reader refuses them. All of them are in doubt.
+        for header in ("a: &x", "a: !x", "a: |", "a: >", "a: {b: c}", "a: ? x",
+                       "a: - x", "a: x # y", 'a: "x"# y', 'a: "\\d"', 'a: "x\n  y"', "a: >\n  *x\nb: *x", "a: {b: *c}",
+                       "a:\n  - b: *c", 'a: "x"\t# y',
+                       "a: [x", "a: [x,]", "a: [x, , y]", "a: [[x]]", "a:\tx", "a: x\n\tb: y", "a: x\na: y",
+                       "a: x\n  b", "  a: x", "a: x\n- y", "- x", "a:\n  - x\n - y", "a:\n  - b: c", "a:x", "x",
+                       "a: x\u2028b: y", "a: x\x85b: y", "a: x\x07\nb: *x"):
+            self.assertEqual(read(header), (None, False), header)
+        self.assertEqual(clash_agents._header("---\na: b\n"), (None, True))
+        self.assertEqual(clash_agents._header("---\r\na: b\r\n\r\n---\r\n"), ({"a": (False, [(False, "b")])}, False))
+        self.assertEqual(clash_agents._header("---\n---\n"), ({}, False))
+
+    def test_a_valid_header_is_never_strong_by_mistake(self):
+        """The list is the example on the Cline page. The other forms are valid YAML that the tool cannot read."""
+        example = """paths:
+  - "src/**"           # All files under src/
+  - "*.config.js"      # Config files in root
+  - "packages/*/src/"  # Monorepo package sources"""
+        for name, agent in ((".clinerules/%s.md", "cline"), (".claude/rules/%s.md", "claude")):
+            _, report, _ = self.two(name, example, 'paths:\n\n  # Docs\n  - "docs/**/*.md"', agent)
+            self.assertEqual((report["candidates"], report["excluded_by_scope"], report["coverage_notes"]), ([], 1, []))
+            for more in ("description: >\n  Some rules", "metadata:\n  owner: web", 'description: "a \\"b\\""'):
+                with self.subTest(agent=agent, more=more):
+                    code, report, text = self.two(name, 'paths: "src/**"\n' + more, 'paths: "lib/**"\n' + more,
+                                                  agent)
+                    self.assertEqual((code, [c["confidence"] for c in report["candidates"]]), (1, ["review"]))
+                    self.assertEqual([n["kind"] for n in report["coverage_notes"]], ["agent-header-unclear"] * 2)
+                    self.assertIn("This tool cannot tell whether the header parses", text)
+
+    def test_the_note_names_the_page_and_quotes_nothing(self):
+        header = "paths: *MARKER_9Q\nMARKER_KEY: MARKER_8Q: x"
+        for agents, words in (("claude", ["By the page of Claude Code"]), ("amp", ["The page of Amp does not say"]),
+                              ("claude,amp,grok", ["By the page of Claude Code", "The page of Amp does not say",
+                                                   "By the page of Grok Build"])):
+            with self.subTest(agents=agents):
+                _, report, text = self.two(".claude/rules/%s.md", header, "paths: 'x'", agents)
+                note = next(n for n in report["coverage_notes"] if n["kind"].startswith("agent-header-"))
+                self.assertEqual(note["path"], ".claude/rules/a.md")
+                for word in [*words, "may not be valid YAML as written"]:
+                    self.assertIn(word, note["message"])
+                    self.assertIn(word, text)
+                self.assertIn("in quotes", note["check"])
+                self.assertNotIn("MARKER", json.dumps(report) + text)
+                self.assertNotIn("paths", note["message"] + note["check"])
+                for title in {agent.title for agent in clash_agents.AGENTS if agent.id not in agents.split(",")}:
+                    self.assertNotIn("page of " + title, note["message"])
+        for agents in ("all", "codex"):
+            _, report, _ = self.two(".claude/rules/%s.md", header, "paths: 'x'", agents)
+            self.assertFalse([n for n in report["coverage_notes"] if n["kind"].startswith("agent-header-")])
+
+    def test_the_guide_has_each_folder_and_each_page_sentence(self):
+        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")
+        table = text.split("### Keys that limit scope")[1].split("### Headers")[0]
+        for folder, header in clash_agents._HEADERS.items():
+            row = next(line for line in table.splitlines() if line.startswith("|") and f"`{folder}`" in line)
+            for key in header.keys + header.other + ((header.switch,) if header.switch else ()):
+                self.assertIn(f"`{key}", row)
+        table = text.split("### Headers")[1].split("### How patterns match")[0]
+        for agent in clash_agents.AGENTS:
+            reads = {clash_agents._split(pattern)[0] for pattern in agent.reads if "*" in pattern}
+            if reads & set(clash_agents._HEADERS):
+                row = next(line for line in table.splitlines() if line.startswith("|")
+                           and agent.title.split(" (")[0] in line)
+                self.assertEqual("Always active" in row, agent.id in ("claude", "cline", "grok"), agent.id)
+        for kind in clash_sarif.COUNTED:
+            self.assertIn(f"- `{kind}` says", text)
+        self.assertIn("continuously active (always_on)", text)
+        self.assertNotIn("verified", text.lower())
+
+    def test_a_guide_in_a_subfolder_has_no_limit_of_its_own(self):
+        self.put(".claude/rules/api.md", "---\npaths: 'apps/api/**'\n---\nRun `npm ci`.\n")
+        self.put("apps/web/CLAUDE.md", "Never run `npm ci`.\n")
+        self.put("apps/api/CLAUDE.md", "Be brief.\n")
+        report = self.report("--agents", "claude")
+        self.assertEqual([c["confidence"] for c in report["candidates"]], ["review"])
+        self.assertEqual(report["excluded_by_scope"], 1)  # apps/web and apps/api
+
+    def test_patterns_follow_the_rule_of_each_agent(self):
+        """Amp puts **/ before a pattern. For Claude Code and Kiro a pattern without a slash matches anywhere."""
+        claude, kiro = ".claude/rules/%s.md", ".kiro/steering/%s.md"
+        match = "inclusion: fileMatch\nfileMatchPattern: '%s'"
+        for name, agents, header, first, second, excluded in (
+            (claude, "amp", "paths: '%s'", "src/**", "packages/web/src/**", 0),
+            (claude, "claude", "paths: '%s'", "src/**", "packages/web/src/**", 1),
+            (claude, "claude,amp", "paths: '%s'", "src/**", "packages/web/src/**", 0),
+            (claude, "amp", "globs: '%s'", "src/**/*.ts", "lib/**/*.py", 1),
+            (claude, "amp", "globs: '%s'", "./src/**/*.ts", "lib/**/*.py", 0),
+            (claude, "claude", "paths: '%s'", "package.json", "web/**", 0),
+            (claude, "claude", "paths: '%s'", "web/package.json", "src/**", 1),
+            (kiro, "kiro", match, "package.json", "web/**", 0), (kiro, "kiro", match, "src/**", "web/**", 1),
+            (".cursor/rules/%s.mdc", "cursor", "globs: '%s'", "package.json", "web/**", 1),
+            (".agents/rules/%s.md", "antigravity", "trigger: glob\nglobs: '%s'", "package.json", "web/**", 0),
+            (".agents/rules/%s.md", "antigravity", "trigger: glob\nglobs: '%s'", "src/**", "web/**", 1),
+            (claude, "claude", "paths: '%s'", "v1.2", "src/v1.2/a.ts", 0),
+            (claude, "claude", "paths: '%s'", "src/v1.2", "lib/v1.2/a.ts", 1),
+            (claude, "claude", "paths: '%s'", "package.json", "**/*.ts", 1),
+            (".clinerules/%s.md", "cline", "paths: '%s'", "packages/web/", "packages/web/a.ts", 0),
+            (".clinerules/%s.md", "cline", "paths: '%s'", "src/v1.2", "src/v1.2/a.ts", 0),
+        ):
+            with self.subTest(agents=agents, first=first, second=second):
+                report = self.two(name, header % first, header % second, agents)[1]
+                self.assertEqual(report["excluded_by_scope"], excluded)
+                self.assertEqual([c["confidence"] for c in report["candidates"]], [] if excluded else ["review"])
+
+    def test_a_doubt_about_a_key_or_a_value_shows_the_pair(self):
+        for name, agents, header, level in (
+            (".claude/rules/%s.md", "claude", "Paths: '%s'", "review"),
+            (".claude/rules/%s.md", "claude", "paths: ['%s', null]", "review"),
+            (".claude/rules/%s.md", "claude", "paths: '!%s'", "review"),
+            (".cursor/rules/%s.mdc", "cursor", "globs: '%s'\nalwaysApply: 'true'", "review"),
+            (".cursor/rules/%s.mdc", "cursor", "globs: '%s'\nalwaysApply:", "review"),
+            (".continue/rules/%s.md", "continue", "globs: '%s'\nregex: x", "review"),
+            (".kiro/steering/%s.md", "kiro", "inclusion: filematch\nfileMatchPattern: '%s'", "review"),
+            (".kiro/steering/%s.md", "kiro", "inclusion: [always]\nfileMatchPattern: '%s'", "review"),
+            (".grok/rules/%s.md", "grok", "paths: '%s'", "strong"),
+        ):
+            with self.subTest(header=header, agents=agents):
+                report = self.two(name, header % "**/*.ts", header % "**/*.py", agents)[1]
+                self.assertEqual([c["confidence"] for c in report["candidates"]], [level])
+
+
+    def test_a_reader_of_one_guide_still_counts_beside_a_reader_of_both(self):
+        self.put("CLAUDE.md", "Run `npm ci`.\n")
+        self.put("GEMINI.md", "---\nx: 1\n---\nNever run `npm ci`.\n")
+        for agents, level in (("kilo,antigravity", "strong"), ("kilo,antigravity,copilot", "strong"),
+                              ("kilo,antigravity,qodo", "strong"), ("copilot", "review")):
+            self.assertEqual([c["confidence"] for c in self.report("--agents", agents)["candidates"]], [level], agents)
+
+
 class PairTests(Project):
     def gate(self, first, second, *args):
         with tempfile.TemporaryDirectory() as folder:
@@ -869,8 +1335,10 @@ class PairTests(Project):
         b = (".claude/rules/b.md", '---\npaths: "**/*.py"\n---\n')
         self.assertEqual(scan(a, b, "grok"), (1, ["strong"], 0))
         self.assertEqual(scan(a, ("AGENTS.md", ""), "grok"), (1, ["strong"], 0))
-        for agent in ("claude", "claude,grok", "all"):
+        for agent in ("claude", "all"):
             self.assertEqual(scan(a, b, agent), (2, [], 1))
+        # A list is never quieter than one of its agents.
+        self.assertEqual(scan(a, b, "claude,grok"), (1, ["strong"], 0))
         on, off = "alwaysApply: true\n---\n", "alwaysApply: false\n---\n"
         c, d = "---\nglobs: '**/*.ts'\n", "---\nglobs: '**/*.py'\n"
         self.assertEqual(scan((".cursor/rules/a.mdc", c + on), (".cursor/rules/b.mdc", d + on), "grok"),
@@ -1016,6 +1484,8 @@ class OptionTests(Project):
             self.assertIn(agent.page, out)
         code, out, _ = self.run_cli("--list-agents", "--format", "json")
         self.assertEqual([row["agent"] for row in json.loads(out)], sorted(clash_agents.BY_ID))
+        self.assertEqual({row["pages_read"] for row in json.loads(out)}, {clash_agents.VERIFIED})
+        self.assertNotIn("verified", out.lower())
         self.assertEqual(self.run_cli("--list-agents", str(self.root))[0], 2)
 
     def test_agents_limits_the_review(self):

@@ -127,7 +127,7 @@ The fields follow the [Code Quality page](https://docs.gitlab.com/ci/testing/cod
 
 **Fingerprint.** The value is made of the rule name, the two guide paths and the position of the finding among findings of the same rule for the same two guides. It uses no line number and no guide text, not even as a hash, because a short line could be guessed from its hash. An edit of other lines keeps the value. A renamed guide changes it. A new or removed finding of the same rule, higher in the same two guides, changes the values below it.
 
-**Coverage notes and limitations.** Notes about guide loading and skipped files are not results. They are in `invocations` under `toolExecutionNotifications`, with names that start with `coverage/` or `scan/`.
+**Coverage notes and limitations.** Notes about guide loading and skipped files are not results. They are in `invocations` under `toolExecutionNotifications`, with names that start with `coverage/` or `scan/`. A rule file whose header may not be valid YAML is only counted there, without its path.
 
 ## Limits on GitHub
 

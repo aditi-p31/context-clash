@@ -12,7 +12,7 @@ python3 clash_options.py /path/to/project --agents cline,codex
 
 The installed `context-clash` command, `context_clash_review.py` and the commit hook do not use this table yet. They read the files that they read before. The Action uses it only if the workflow sets the input `agents`. See [the Action guide](action.md#read-more-agents-and-write-a-sarif-file).
 
-`--list-agents` prints the table. Add `--format json` for a program. `--agents` limits a review to the guides that the named agents read. `--agents all` is the same as leaving it out. `--root-only` still reviews only the original root files. It can be combined with `--agents`.
+`--list-agents` prints the table. Add `--format json` for a program. There the key `pages_read` holds the date. `--agents` limits a review to the guides that the named agents read. `--agents all` is the same as leaving it out. `--root-only` still reviews only the original root files. It can be combined with `--agents`.
 
 ## The table
 
@@ -28,7 +28,7 @@ Case is ignored, except for `AGENT.md`, `AGENTS.override.md`, `QWEN.md`, `WARP.m
 | --- | --- | --- | --- | --- | --- |
 | Aider | `aider` | None | The page describes a conventions file that the user loads. | No file is automatic, so nothing is read. Compare a named file with `--pair`. | [page](https://aider.chat/docs/usage/conventions.html), 2026-12-22 |
 | Amazon Q Developer | `amazonq` | `/.amazonq/rules/*.md` | Markdown files in the project root folder `.amazonq/rules`. The page names no front matter. | Other file types. | [page](https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/context-project-rules.html), 2026-12-22 |
-| Amp | `amp` | `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, `/.claude/rules/*.md` | Working folder, parent folders and subfolders. `AGENT.md` or `CLAUDE.md` is a fallback in a folder without `AGENTS.md`. `.claude/rules` counts in the workspace root and uses `paths`. A guide can include other files with `@`. | Subfolders of `.claude/rules`, which the page does not describe. Files outside the project. | [page](https://ampcode.com/docs/markdown/customize/agents-md), 2026-12-22 |
+| Amp | `amp` | `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, `/.claude/rules/*.md` | Working folder, parent folders and subfolders. `AGENT.md` or `CLAUDE.md` is a fallback in a folder without `AGENTS.md`. `.claude/rules` counts in the workspace root and uses `paths` or `globs`. Patterns get `**/` in front, unless they start with `./` or `../`. A guide can include other files with `@`. | Subfolders of `.claude/rules`, which the page does not describe. Files outside the project. | [page](https://ampcode.com/docs/markdown/customize/agents-md), 2026-12-22 |
 | Google Antigravity | `antigravity` | `AGENTS.md`, `GEMINI.md`, `.agents/AGENTS.md`, `.agents/GEMINI.md`, `.agents/rules/*.md`, `.agent/rules/*.md` | The workspace folder and each folder above it up to the repository root. Files in subfolders below the workspace folder do not load, even when the agent works there. So a guide in `apps/web` counts only when `apps/web` or a folder in it is opened as the workspace. `.agents/rules` is flat. `.agent/rules` is the older name. Keys are `trigger`, `description`, `globs` and `glob`. | Subfolders of the rule folder, `.agents/rules.json` and skills. | [page](https://antigravity.google/docs/rules/), 2026-12-22 |
 | Augment Code | `augment` | `/.augment/rules/**/*.md`, `/.augment/rules/**/*.mdc`, `/.augment-guidelines`, `AGENTS.md`, `CLAUDE.md` | The rule folder is searched with subfolders at the workspace root. Keys are `type` and `description`. `AGENTS.md` comes before `CLAUDE.md` in a folder. | Home folder rules. | [page](https://docs.augmentcode.com/cli/rules.md), 2026-12-22 |
 | Claude Code | `claude` | `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/**/*.md`, `AGENTS.md`, `.claude/AGENTS.md` | Rule files use `paths` and can be in subfolders. Subfolder guides load when files there are read. By default `AGENTS.md` counts only when no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` is in the working folder or above it. `.claude/rules` loads beside `AGENTS.md`. | `CLAUDE.local.md` is personal. | [page](https://code.claude.com/docs/en/memory.md), 2026-12-22 |
@@ -60,7 +60,7 @@ Case is ignored, except for `AGENT.md`, `AGENTS.override.md`, `QWEN.md`, `WARP.m
 
 More pages support some rows. Kilo Code also describes its files on the [custom instructions](https://kilo.ai/docs/customize/custom-instructions) and [AGENTS.md](https://kilo.ai/docs/customize/agents-md) pages. Cline names the folders and the files of other tools on its [configuration](https://docs.cline.bot/getting-started/config.md) page. Augment Code also has a [guidelines](https://docs.augmentcode.com/setup-augment/guidelines.md) page. All were read on 2026-12-22.
 
-**Not verified.** Crush has no row. Its file names were found only in source code, not on a documentation page. The tool does nothing for it.
+**No page found.** Crush has no row. Its file names were found only in source code, not on a documentation page. The tool does nothing for it.
 
 **Changes to know about.** The entry "Jules Turndown" of 2026-10-29 in the [Jules changelog](https://jules.google/docs/changelog/2026-10-29) says that Google Jules is read-only after 2026-11-11 and ends on 2026-12-31. Firebase Studio announces its end on 2027-03-22. The public Roo Code repository is archived. The Windsurf pages now lead to the Devin documentation, and the Cursor rules page leads to the Grok Build documentation.
 
@@ -70,54 +70,98 @@ Some files are personal by the agent's own page, such as `CLAUDE.local.md` and `
 
 ## Scope
 
-For the folders in this table, the tool applies a front matter key only where the page of that agent defines it. A file with the same header in another folder keeps its own scope.
+If you name agents with `--agents`, two guides are left out by their headers only if the header keys, valid YAML and separate patterns make it certain that no named agent loads both for one file. Every other pair is compared, as `strong` if the page of a named agent says that both load in every session, and else as `review`. A doubtful case is shown, never hidden.
 
-| Folder | Key that limits scope | When |
+Certain means that all of this holds for each named agent that reads both files.
+
+1. Both files have a header key that the page of that agent names as a limit.
+2. Both headers are certainly valid YAML. See [headers that may not be valid YAML](#headers-that-may-not-be-valid-yaml).
+3. The patterns of the two files cannot match a common file by the matching rule of that agent. See [how patterns match](#how-patterns-match).
+
+If you name several agents, each of them decides on its own and the highest answer counts. So a list is never quieter than one of its agents. With `--agents claude,grok`, two rules in `.claude/rules` with separate `paths` are compared, because the [Grok Build page](https://docs.grok.com/build/features/project-rules.md) says that Grok Build removes the header and loads both files. With `--agents claude` they are not compared. A named agent that reads only one of the two files is held against each named agent that reads only the other, by the same three points. So one more name in the list never lowers a match from `strong` to `review`. A list reads more files than one agent, so it can reach the size limits below sooner.
+
+A scan without `--agents`, or with `--agents all`, is outside this rule. It keeps the reading that the tool had before, so that nothing changes for existing users.
+
+Two more cases are left out by the place of the files and not by a header: guides in two folders of which neither holds the other, such as `apps/web` and `apps/api`, and rules for two different Roo Code modes.
+
+### Keys that limit scope
+
+This table is for named agents. The key must be spelled as in the table. All pages were read on 2026-12-22.
+
+| Folder | Named agent | Key that limits scope | Always active |
+| --- | --- | --- | --- |
+| `.claude/rules` | `claude` | `paths` | No `paths` |
+| `.claude/rules` | `amp` | `paths` or `globs` | No header |
+| `.claude/rules`, `.grok/rules` | `grok` | None | Any header |
+| `.cursor/rules` | `cursor`, `windsurf`, `grok` | `globs`, without `alwaysApply: true` | `alwaysApply: true` |
+| `.github/instructions` | `copilot` | `applyTo` | No header |
+| `.clinerules`, `.cline/rules` | `cline` | `paths` | No `paths` |
+| `.kiro/steering` | `kiro` | `fileMatchPattern`, with `inclusion: fileMatch` | `inclusion: always`, or no `inclusion` |
+| `.windsurf/rules`, `.devin/rules` | `windsurf` | `globs`, with `trigger: glob` | `trigger: always_on` |
+| `.agents/rules`, `.agent/rules` | `antigravity` | `globs` or `glob`, with `trigger: glob` | `trigger: always_on` |
+| `.continue/rules` | `continue` | `globs`, without `alwaysApply: true`, without `regex`, and not with `alwaysApply: false` plus a `description` | `alwaysApply: true`, or none of `alwaysApply`, `globs` and `regex` |
+| `.trae/rules` | `trae` | `globs`, without `alwaysApply: true`, without `scene`, and not with `alwaysApply: false` plus a `description` | `alwaysApply: true` |
+| `.augment/rules` | `augment` | None | `type: always_apply`, or no `type` |
+
+A guide without a header counts as always active in every folder. Any other header leaves the scope uncertain, so the pair is compared and a match is `review`. That includes each header in a rule folder that is not in the table, such as `.roo/rules`.
+
+These are sentences from the pages behind the table.
+
+- The [Claude Code page](https://code.claude.com/docs/en/memory.md) says that `paths` is the only field that it reads from a rule. So with `--agents claude`, two rules with `globs` for different files are compared.
+- The [Cursor page](https://docs.grok.com/build/agents-window/rules.md) says of `alwaysApply: true`: "Always included. Globs and description are ignored." The [Devin CLI page](https://docs.devin.ai/cli/extensibility/rules.md) (for `windsurf`) and the [Grok Build page](https://docs.grok.com/build/features/project-rules.md) also say that such a rule always loads.
+- The Grok Build page says that an `.mdc` rule with `globs` loads as a pointer to the file. This tool takes that as a limit, because the text of the rule does not load.
+- The [Cline page](https://docs.cline.bot/customization/cline-rules.md) names `paths` as the supported conditional and says that rules without front matter are always active. It also says that `paths: []` turns a rule off. The tool still compares such a rule and can report it as `review`.
+- The pages of [Kiro](https://kiro.dev/docs/steering/), [Augment Code](https://docs.augmentcode.com/cli/rules.md) and [Continue](https://docs.continue.dev/customize/deep-dives/rules) name the default for a header without the key.
+
+**Plain guides.** No page names a header key that limits a plain guide such as `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`. So with named agents, a `paths`, `globs` or `applyTo` header there never leaves a pair out. A match can be `strong` where the page of the agent says that the file always applies. These are the pages of Cursor (`CLAUDE.md`, on its [second page](https://docs.grok.com/build/agents-window/help/customization/rules.md)), Kiro (`AGENTS.md`), Google Antigravity (`AGENTS.md` and `GEMINI.md`), Windsurf (all its plain guides) and Grok Build (all its plain guides, which load in full). The [Antigravity page](https://antigravity.google/docs/rules/) says: "Antigravity keeps standalone AGENTS.md and GEMINI.md files continuously active (always_on)." For every other agent such a match is `review`. Without `--agents`, or with `--agents all`, such a header still limits scope, as before.
+
+### Headers that may not be valid YAML
+
+A YAML value that starts with `*` needs quotes. So `paths: **/*.ts` is not valid YAML, and `paths: "**/*.ts"` is. A plain `paths: src/**/*.ts` is valid too.
+
+The tool has no YAML reader. It is certain only about simple headers: lines of the form `key: value` or `- value`, and a list such as `["a", "b"]` on one line. A value is empty, in quotes without a backslash, or plain text without a character that means something else in YAML. Blank lines, Windows line ends, a byte order mark, and a comment on its own line or after a value in quotes are fine. Everything else makes a header uncertain here, even where it is valid YAML. Examples are a comment after a plain value or a list, a tab, a value over several lines such as `description: >`, a key with keys of its own, and a key that occurs twice. This check never leaves a pair out. It only makes the tool compare more.
+
+The tool separates two cases.
+
+- **The header certainly does not parse.** The end marker is missing, a quote is never closed, text follows a closed quote (as in `"a", "b"` without brackets), a plain value holds a second `: `, or a value or list item without quotes starts with `*`, `@`, `%` or a backtick. The tool then does what the page of each named agent says in the table below.
+- **The tool cannot tell.** This is every other uncertain header. The pair is compared, and a match is `review`. Only Grok Build in `.claude/rules` can still make it `strong`, because the header does not count there.
+
+This is what the pages say about a header that does not parse. All were read on 2026-12-22.
+
+| Agent | What the page says | What the tool does if the header certainly does not parse |
 | --- | --- | --- |
-| `.kiro/steering` | `fileMatchPattern` | With `inclusion: fileMatch` |
-| `.windsurf/rules`, `.devin/rules` | `globs` | With `trigger: glob` |
-| `.agents/rules`, `.agent/rules` | `globs` or `glob` | With `trigger: glob` |
-| `.continue/rules` | `globs` | Without `alwaysApply: true`, and not with `alwaysApply: false` plus a `description` |
-| `.trae/rules` | `globs` | The same, and without `scene` |
-| `.clinerules`, `.cline/rules` | `paths` | Always |
+| Claude Code | "Claude Code ignores the frontmatter and loads the rule as if it had no `paths`." | Always active |
+| Cline | It "fails open", and the rule activates. | Always active |
+| Grok Build, for `.claude/rules` | The header is removed in any case. | Always active |
+| Amp, Google Antigravity, Augment Code, Continue, GitHub Copilot, Cursor, Kiro, Trae, Windsurf, and Grok Build for `.cursor/rules` | Nothing about rule files. | Uncertain, so `review` |
 
-In `.continue/rules` and `.trae/rules`, the rules that the table leaves out can also be used for files that do not match `globs`.
+The report has one note for each such file, `agent-header-loads` or `agent-header-unclear`. It names the file and what the page says, and it quotes nothing from the header. The fix is to put the pattern in quotes and to use simple lines. The notes need `--agents` with a name.
 
-The tool read three rule folders before this table: `.claude/rules`, `.cursor/rules` and `.github/instructions`. Without `--agents`, or with `--agents all`, it keeps its older reading there. Each of the keys `paths`, `globs` and `applyTo` then limits scope in all three. If you name agents, only these keys do.
+### How patterns match
 
-| Folder | Named agent | Key that limits scope |
+| Agent | What the page says | What the tool does with named agents |
 | --- | --- | --- |
-| `.claude/rules` | `claude`, alone or with others | `paths` |
-| `.claude/rules` | `amp`, without `claude` | `paths` or `globs` |
-| `.claude/rules` | `grok`, without `claude` and `amp` | None, because Grok Build removes the header and loads the whole file |
-| `.cursor/rules` | `cursor`, `windsurf` or `grok` | `globs`, without `alwaysApply: true` |
-| `.github/instructions` | `copilot` | `applyTo` |
+| Claude Code | Patterns start at the folder that holds `.claude`. `*.md` matches in any folder below it, and `/*.md` only directly in it. | The same |
+| Amp | A pattern gets `**/` in front, unless it starts with `./` or `../`. | The same. With `./` or `../` the scope is uncertain |
+| Cline | `*.md` matches in the root only. A pattern that ends with `/` stands for a folder. | The same |
+| Cursor | `*.ts` matches in the root only. Commas separate patterns. | The same |
+| GitHub Copilot | `*.py` matches in the current folder only. Commas separate patterns. | The same, from the project root |
+| Kiro | `*.tsx` is its example for all React components, so a pattern without a slash matches in any folder. | The same |
+| Google Antigravity | `*.py, *_test.py` and `*.proto, **/*.pb.go` are its examples. No base folder is named. | A pattern without a slash matches in any folder, as for Kiro. Other patterns start at the folder that holds the rule folder |
+| Continue, Trae, Windsurf, Grok Build | No base folder is named. | Patterns start at the folder that holds the rule folder |
 
-Only a named agent that reads the file in its place counts for this table. The [Claude Code page](https://code.claude.com/docs/en/memory.md) says that `paths` is the only field that it reads from a rule. So with `--agents claude`, two rules with `globs` for different files are compared. Two rules with `paths` for different files are not compared, also when Grok is one of several named agents.
+No page says whether case counts. The tool ignores case, so it compares more. A pattern with `!`, `?`, `[`, `{` or any other special character than `*` leaves the scope uncertain. A list and a comma-separated text are read in the same way for every agent, also where the page shows only one of them. The tool compares the fixed folders at the start of two patterns and their file endings. If these do not differ, the two can meet. The Claude Code page does not say whether the bare name of a folder covers the files in it. A last part without `*` whose ending is not letters only, such as `v1.2`, counts as a possible folder. A name such as `conf.d` counts as a file. Write `conf.d/` for a folder.
 
-A `paths`, `globs` or `applyTo` header in a plain guide such as `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` still limits scope here. This also holds where the agent's page says that the file always applies. The pages of Cursor (`CLAUDE.md`), Kiro (`AGENTS.md`) and Windsurf (all its plain guides) say so. The tool had this reading before.
+### Without named agents
 
-A rule that its page calls always active has no limit, also if its header has globs. It is treated like a guide without front matter, so a direct match can be `strong`. These are the headers.
+A scan without `--agents`, or with `--agents all`, reads headers as follows.
 
-| Folder | Always active |
-| --- | --- |
-| `.kiro/steering` | `inclusion: always`, or no `inclusion`, because the page calls this the default |
-| `.windsurf/rules`, `.devin/rules`, `.agents/rules`, `.agent/rules` | `trigger: always_on` |
-| `.continue/rules` | `alwaysApply: true`, or none of `alwaysApply`, `globs` and `regex` |
-| `.trae/rules` | `alwaysApply: true` |
-| `.augment/rules` | `type: always_apply`, or no `type`, because the page calls this the default |
-| `.clinerules`, `.cline/rules` | No `paths`, because the page says that every rule without conditionals loads for every request |
-| `.claude/rules` | No `paths`, only if `--agents` names `claude` |
-| `.claude/rules` | Any header, only if `--agents` names `grok` and neither `claude` nor `amp` |
-| `.cursor/rules` | `alwaysApply: true`, only if `--agents` names one or more agents |
+- In `.claude/rules`, `.cursor/rules`, `.github/instructions` and in plain guides, each of the keys `paths`, `globs` and `applyTo` limits scope. The tool read these before this table, and nothing changed. So two rules with `alwaysApply: true` and `globs` for different files are left out by scope. Name the agent to compare them.
+- In the other rule folders, the keys in the table above limit scope, and the same headers are always active. The check for valid YAML, the exact spelling of keys and the matching rule of the agent do not apply, and a `regex` beside `globs` changes nothing.
 
-The last three rows need a named agent. The [Cursor page](https://docs.grok.com/build/agents-window/rules.md) says of `alwaysApply: true`: "Always included. Globs and description are ignored." The pages of Windsurf and Grok Build also say that such a rule always loads. So with `--agents cursor`, `--agents windsurf` or a list, two such rules are compared whatever their `globs` say. Without `--agents`, or with `--agents all`, the tool keeps its older reading. There `globs` still limit such a rule, and two rules for different files are excluded by scope. Name the agent to compare them. The rows for `.claude/rules` work in the same way.
+### Folders, limits and links
 
-Any other front matter leaves the scope uncertain. The guide is then compared with every guide that could overlap, and a direct match is shown as `review`, not `strong`. This is what the tool already does with a selector it cannot read.
-
-A guide in an agent folder governs the folder that holds the agent folder. `apps/web/.kiro/steering/a.md` is compared with guides for `apps/web`, not with guides for `apps/api`.
-
-Cline turns a rule off with `paths: []`. The tool still compares such a rule and can report it as `review`.
+A guide in an agent folder governs the folder that holds the agent folder. `apps/web/.kiro/steering/a.md` is compared with guides for `apps/web`, not with guides for `apps/api`. With named agents, a guide without a header in `apps/web` is still compared with a rule in the project root whose pattern names only `apps/api`. Only one of the two has a header that limits it, so a match is `review`.
 
 **Limits.** The size and count limits did not change. One scan reads up to 128 guides and 8 MiB. The files of the added agents count toward these limits once they are read. If they pass a limit, the scan is `incomplete` and keeps the guides that the tool read before. With `--agents LIST` it keeps none. Pages such as `docs/agent.md` are not read and do not count. With `--agents LIST` only the guides of those agents count.
 
@@ -176,12 +220,14 @@ Without `--agents`, or with `--agents all`, a project without a new guide gets t
 3. The new hidden folders hold more than 250,000 entries and no guide. The scan is `incomplete` and the exit code is 2. The old guides are still compared.
 4. The Action has the input `agents` and compares two snapshots, and only the base has a new guide. The summary counts it as a changed guide and its pairs as lost. The findings and the exit code stay the same. If that guide cannot be read, the base scan is `incomplete`. The comparison is then unavailable, and with `fail-on` set to `strong` or `any` the exit code is 2. Cases 1 and 3 can also be in the base only. The summary then counts the note as gone, or the comparison is unavailable in the same way.
 
-Four notes can appear. They are not conflicts. With `--agents`, a note about an agent appears only if you named that agent. This also holds for the older notes about Claude Code and Codex, and for the list of imports, which describes Claude Code. Notes about blocks that Next.js writes are about no agent and always appear.
+Six notes can appear. They are not conflicts. With `--agents`, a note about an agent appears only if you named that agent. This also holds for the older notes about Claude Code and Codex, and for the list of imports, which describes Claude Code. Notes about blocks that Next.js writes are about no agent and always appear.
 
 - `agent-first-match` says that one agent prefers one of two guides in a folder. Without `--agents` it appears only when a file that belongs to that agent alone is present.
 - `agent-root-only` says that an agent reads this kind of guide from the project root only and that this one is in a subfolder.
 - `agent-link-skipped` says that a link can lead to a guide that was not read.
 - `agent-rule-discarded` says that Google Antigravity drops a rule file because its front matter has no known trigger.
+- `agent-header-loads` says that the header of a rule file does not look like valid YAML, and that the page of a named agent says that the rule then loads without a limit.
+- `agent-header-unclear` says that the header may not be valid YAML and that its scope stays unclear, because the page is silent or because the tool cannot tell whether the header parses. Both need `--agents` with a name.
 
 This is real output from a synthetic project with three guides. The command was `python3 clash_options.py demo --agents kiro,codex`.
 

@@ -260,6 +260,47 @@ class ActionSarifTests(Project):
                 for text in (out, self.shared, table.read_text(encoding="utf-8"), local.read_text(encoding="utf-8")):
                     self.assertNotIn(MARKER, text)
 
+    def test_a_header_that_may_not_be_valid_yaml(self):
+        """The note has a path only in the text, the JSON and the summary. The shared files have a count."""
+        def rules(folder, form):
+            for part, kind, text in (("a", "ts", "Run"), ("b", "py", "Never run")):
+                header = f"paths: {form % kind}\ndescription: {MARKER}"
+                self.put(f"{folder}.claude/rules/{part}.md", f"---\n{header}\n---\n{text} `npm run {MARKER}`.\n",
+                         root=self.workspace)
+            self.put(folder + "AGENTS.md", "Be brief.\n", root=self.workspace)
+
+        rules("", "**/*.%s")
+        for agents, kind, strong in (("claude", "agent-header-loads", 1), ("amp", "agent-header-unclear", 0)):
+            with self.subTest(agents=agents):
+                self.review(f"{agents}.sarif", CLASH_AGENTS=agents, CLASH_FAIL_ON="strong", code=strong)
+                self.assertIn(f"| `.claude/rules/a.md` | {clash_sarif.NOTES[kind]} |", self.shared)
+                table, local = self.root / f"{agents}.json", self.root / f"{agents}.sarif"
+                _, counts, _ = self.run_cli(self.workspace, "--agents", agents, "--counts-only", "--gitlab", table,
+                                            "--sarif", local)
+                self.assertIn("Coverage notes: 2.", counts)
+                self.assertNotIn("rules", counts)
+                for path in (local, self.workspace / f"{agents}.sarif"):
+                    notices = json.loads(path.read_text(encoding="utf-8"))["runs"][0]["invocations"][0][
+                        "toolExecutionNotifications"]
+                    self.assertEqual([n["descriptor"]["id"] for n in notices], ["coverage/" + kind])
+                    self.assertIn(": 2.", notices[0]["message"]["text"])
+                    self.assertNotIn("locations", notices[0])
+                self.assertNotIn("YAML", table.read_text(encoding="utf-8"))
+                for text in (counts, self.shared, table.read_text(encoding="utf-8"), local.read_text(encoding="utf-8")):
+                    self.assertNotIn(MARKER, text)
+        # A pull request that takes the quotes away brings a new finding.
+        rules("base/", '"**/*.%s"')
+        rules("proposal/", "**/*.%s")
+        snapshots = {"CLASH_BASE_PATH": "base", "CLASH_PROJECT_PATH": "proposal", "CLASH_FAIL_ON": "strong"}
+        self.review(CLASH_AGENTS="claude", code=1, **snapshots)
+        self.assertIn("1 candidate (1 strong)", self.log)
+        rules("base/", "**/*.%s")
+        self.review(CLASH_AGENTS="claude", **snapshots)
+        self.assertIn("unchanged_candidates=1\n", self.shared)
+        rules("proposal/", '"**/*.%s"')
+        self.review(CLASH_AGENTS="claude", **snapshots)
+        self.assertIn("lost_pairs=1\n", self.shared)
+
     def test_a_new_guide_that_only_the_base_has(self):
         """Listed in the guide as an exception. The input agents is set and the base had one more guide."""
         for folder in ("base/", "proposal/"):

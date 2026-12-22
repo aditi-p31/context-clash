@@ -90,7 +90,13 @@ NOTES = {
     "agent-link-skipped": "A link can lead to a guide that was not read. The scan follows no links.",
     "agent-root-only": "One agent reads this kind of guide from the project root only.",
     "agent-rule-discarded": "One agent drops this rule file because its front matter has no known trigger.",
+    "agent-header-loads": "The header may not be valid YAML as written. By the page of a named agent, "
+                          "this rule file then loads without a limit. Put the pattern in quotes.",
+    "agent-header-unclear": "The header may not be valid YAML as written. Its scope stays unclear, unless the page "
+                            "of a named agent says that the whole file loads. Put the pattern in quotes.",
 }
+# A problem in a header is private. The shared file holds only how many files have one.
+COUNTED = ("agent-header-loads", "agent-header-unclear")
 ADVICE = ("This is a candidate for review. Both lines can be right for different tasks. "
           "A scan without this result does not show that the guides agree.")
 
@@ -184,11 +190,19 @@ def sarif_log(report, *, prefix="", include_text=False, withhold=False):
 
     notices = []
     for note in report.get("coverage_notes", ()):
+        if note["kind"] in COUNTED:
+            continue
         notice = {"descriptor": {"id": "coverage/" + note["kind"]}, "level": "note",
                   "message": {"text": "Guide coverage. " + NOTES.get(note["kind"], "Review this guide locally.")}}
         if shown(note["path"]):
             notice["locations"] = [_location(note["path"], prefix, note.get("line"))]
         notices.append(notice)
+    for kind in COUNTED:
+        count = sum(note["kind"] == kind for note in report.get("coverage_notes", ()))
+        if count:
+            notices.append({"descriptor": {"id": "coverage/" + kind}, "level": "note",
+                            "message": {"text": f"Rule files with a header that needs a look: {count}. "
+                                                "Run a private local scan for the paths."}})
     for entry in report["skipped"]:
         notice = {"descriptor": {"id": "scan/limitation"}, "level": "warning",
                   "message": {"text": "Part of the project was not reviewed. Run a private local scan for the reason."}}

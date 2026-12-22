@@ -15,6 +15,7 @@ import stat
 import sys
 from collections import namedtuple
 from contextlib import contextmanager
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
@@ -202,6 +203,7 @@ _KNOWN_LOAD, _KNOWN_POLICY_PATH = clash_inputs.load_project, clash_inputs.is_pol
 _KNOWN_PATHS, _KNOWN_LINES = clash_inputs.changed_paths, clash_inputs.changed_lines
 _KNOWN_FRONT_MATTER, _KNOWN_RELATED = clash_markdown.front_matter, clash_markdown.related_directories
 _KNOWN_PARSE, _KNOWN_COMPARE = clash_facts.parse_document, clash_compare.compare
+_KNOWN_OVERLAP = clash_markdown.scopes_overlap
 _KNOWN_NOTES, _KNOWN_SCAN = clash_loading.loading_notes, review.scan_documents
 _HIDDEN = {folder.split("/")[0] for folder in [*_FOLDERS, *(folder for folder, _ in _FILES)] if folder}
 _NEW_HIDDEN = _HIDDEN - clash_inputs._CONFIG
@@ -361,7 +363,7 @@ def _without(header, *keys):
 
 
 def _scope(folder, header):
-    """Return the selectors, and True if the page says that this rule always applies.
+    """For a scan without named agents, return the selectors, and True if this rule always applies.
 
     A key counts only where the page of that agent defines it. Without selectors
     the scope is uncertain, unless the rule always applies. The guide is then
@@ -395,22 +397,271 @@ def _scope(folder, header):
     return (), False
 
 
-def _known_scope(folder, header, agents):
-    """Do the same for a rule folder that the scanner knew before, for the named agents that read the file."""
-    if folder == ".claude/rules":
-        if "claude" in agents:
-            # Claude Code reads no other field. A rule without paths loads in every session.
-            return _renamed(header, "paths"), _without(header, "paths")
-        if "amp" in agents:
-            return _renamed(header, "paths", "globs"), False
-        return (), True  # Grok Build strips the header and loads the whole file.
-    if folder == ".cursor/rules":
-        # Each agent that reads this folder has a page that says that a rule with alwaysApply: true is
-        # always active, whatever its globs are.
-        if _fields(header).get("alwaysapply") == "true":
-            return (), True
-        return _renamed(header, "globs"), False
-    return _renamed(header, "applyto"), False
+# Scope with named agents
+#
+# Two guides are left out only if every named agent that reads both would never load them for one
+# file: its page names the header key, the header is certainly valid YAML, and the patterns cannot
+# meet under the rule of that agent. together() decides this, and nothing else does. A doubt shows the pair.
+
+ALWAYS, UNSURE = "always", "unsure"
+APART, REVIEW, STRONG = range(3)
+_Header = namedtuple("_Header", "switch limits always missing keys other", defaults=("", "", "", UNSURE, (), ()))
+# What the page says about the header of a rule folder. switch is the key that turns the patterns on, with
+# its value for patterns and its value for a rule that always loads. missing is the reading of a header that
+# has neither the switch nor a pattern. keys hold patterns. With a key in other, more than the patterns decides.
+_HEADERS = {
+    ".claude/rules": _Header(missing=ALWAYS, keys=("paths",)),
+    ".clinerules": _Header(missing=ALWAYS, keys=("paths",)),
+    ".cline/rules": _Header(missing=ALWAYS, keys=("paths",)),
+    ".github/instructions": _Header(keys=("applyTo",)),
+    ".cursor/rules": _Header("alwaysApply", "false", "true", keys=("globs",)),
+    ".trae/rules": _Header("alwaysApply", "false", "true", keys=("globs",), other=("scene",)),
+    ".continue/rules": _Header("alwaysApply", "false", "true", ALWAYS, ("globs",), ("regex",)),
+    ".kiro/steering": _Header("inclusion", "fileMatch", "always", ALWAYS, ("fileMatchPattern",)),
+    ".augment/rules": _Header("type", "", "always_apply", ALWAYS),
+    ".windsurf/rules": _Header("trigger", "glob", "always_on", keys=("globs",)),
+    ".devin/rules": _Header("trigger", "glob", "always_on", keys=("globs",)),
+    ".agents/rules": _Header("trigger", "glob", "always_on", keys=("globs", "glob")),
+    ".agent/rules": _Header("trigger", "glob", "always_on", keys=("globs", "glob")),
+}
+_AMP = _Header(keys=("paths", "globs"))
+# Plain guides that the page calls always active, whatever their header says. () means all of them.
+_PLAIN_ALWAYS = {"antigravity": ("agents.md", "gemini.md"), "cursor": ("claude.md",), "grok": (),
+                 "kiro": ("agents.md",), "windsurf": ()}
+# What the page says about a header that does not parse. Every other page is silent.
+_BROKEN = {"claude": "the header is then ignored and the rule loads without a limit", "cline": "the rule then loads"}
+_NOT_YAML_TEXT = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff\ud800-\udfff]")
+_FLOW_ITEM = re.compile(r""" *("[^"]*"|'(?:[^']|'')*'|[^'",\[\]{} ][^'",\[\]{}]*) *(,|$)""")
+# A value that YAML does not allow after "key: " or "- ", if every line above it is a plain form: a first
+# character that needs quotes, also in a [flow, list], or text after a closed quote.
+_BROKEN_VALUE = re.compile(r"""(?:\[(?: *(?:"[^"\\]*" *|'(?:[^']|'')*' *|\w[^'",\[\]{}#:]*),)* *)?[*@`%]|"""
+                           r""""[^"\\]*" *[^ "#:\t]|'(?:[^']|'')*'(?!') *[^ #:\t]""")
+# A last part such as v1.2 can be the name of a folder. A file ending has letters only.
+_FOLDER_LIKE = re.compile(r"(?:.*/)?[^/*]+\.(?![a-zA-Z]*$)[^/*.]+")
+_NOT_A_STRING = re.compile(r"~|null|true|false|yes|no|on|off|y|n|[-+]?\.(?:inf|nan)|[-+]?\.?\d.*", re.I)
+
+
+def _scalar(text):
+    """Return (quoted, value) for a value that is certainly valid YAML on one line, or None."""
+    text = text.strip(" ")
+    closed = re.fullmatch(r"""("[^"\\]*"|'(?:[^']|'')*')(?: +#.*)?""", text)
+    if closed:
+        value = closed[1][1:-1]
+        return True, value.replace("''", "'") if text[0] == "'" else value
+    if (text[:1] in tuple("'\"*&!%@`|>[]{}#,?:=") or text == "-" or text.startswith("- ")
+            or ": " in text or " #" in text or text.endswith(":")):
+        return None
+    return False, text
+
+
+def _values(text):
+    """Return the scalars of a value or of a [flow, list], or None in doubt."""
+    text = text.strip(" ")
+    if not text.startswith("["):
+        value = _scalar(text)
+        return value and [value]
+    if not text.endswith("]"):
+        return None
+    inner, found, start = text[1:-1].strip(" "), [], 0
+    while start < len(inner) or found and inner.endswith(",") and start == len(inner):
+        item = _FLOW_ITEM.match(inner, start)
+        value = _scalar(item[1]) if item else None
+        if value is None:
+            return None
+        found.append(value)
+        start = item.end()
+    return found
+
+
+def _opens_header(text):
+    lines = text.splitlines()
+    return bool(lines) and lines[0].strip() == "---"
+
+
+def _is_broken(value, below, after_key):
+    """Say whether this value certainly does not parse. below holds the later lines of the header."""
+    value = value.strip(" ")
+    if _BROKEN_VALUE.match(value):
+        return True
+    if value[:1] in ("'", '"'):
+        return value[0] not in value[1:] and not any(value[0] in line for line in below)
+    plain = value.partition(" #")[0]
+    return after_key and bool(re.match(r"[\w./]", plain)) and (": " in plain or plain.endswith(":"))
+
+
+def _header(text):
+    """Return ({key: (is a list, values)}, False) for a header that is certainly valid YAML.
+
+    Else return (None, True) if it certainly does not parse, and (None, False) in doubt. This is no
+    YAML reader. It accepts a few plain forms: "key: value", "- value" and "[a, b]" on one line, blank
+    lines, and a comment on its own line or after a closed quote. None never leaves a pair out.
+    """
+    if not any(line.strip().startswith(("---", "...")) for line in text.splitlines()[1:]):
+        return None, True  # No end marker.
+    lines = [line[:-1] if line.endswith("\r") else line for line in text.split("\n")[:101]]
+    end = next((index for index, line in enumerate(lines) if index and line.rstrip(" ") == "---"), 0)
+    if not end or lines[0].rstrip(" ") != "---" or any(map(_NOT_YAML_TEXT.search, lines[1:end])):
+        return None, False
+    fields, items, indent = {}, None, None
+    for number, line in enumerate(lines[1:end], 2):
+        if re.fullmatch(r" *(?:#.*)?", line):
+            continue
+        field = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_-]*):(?: (.*))?", line)
+        item = re.fullmatch(r"( *)-(?: (.*))?", line)
+        if field and field[1] not in fields:
+            values = _values(field[2] or "")
+            if values is None:
+                return None, _is_broken(field[2], lines[number:end], True)
+            fields[field[1]] = (field[2] or "").lstrip(" ").startswith("["), values
+            items, indent = (field[1] if not (field[2] or "").strip(" ") else None), None
+        elif item and items is not None and indent in (None, len(item[1])):
+            value = _scalar(item[2] or "")
+            if value is None:
+                return None, _is_broken(item[2], lines[number:end], False)
+            # The first item takes the place of the empty value after the key.
+            fields[items] = True, [value] if indent is None else [*fields[items][1], value]
+            indent = len(item[1])
+        else:
+            return None, False
+    return fields, False
+
+
+def _selectors(agent, values):
+    """Return the patterns as paths from the folder that the rule governs, or () in doubt."""
+    found = []
+    for quoted, value in values:
+        if not quoted and _NOT_A_STRING.fullmatch(value):
+            return ()
+        for pattern in value.split(","):
+            pattern = pattern.strip(" ")
+            if agent == "amp" and pattern.startswith("./"):
+                return ()  # Relative to the rule file itself.
+            anywhere = "/" not in pattern.rstrip("/")
+            pattern = re.sub(r"^(?:\./|/)", "", pattern)
+            if pattern.endswith("/"):
+                pattern += "**"  # A folder stands for the files in it.
+            elif _FOLDER_LIKE.fullmatch(pattern):
+                pattern += "/**"
+            if (not re.fullmatch(r"[a-zA-Z0-9_.*/-]+", pattern)
+                    or not {"", ".", ".."}.isdisjoint(pattern.split("/"))):
+                return ()
+            # Amp puts **/ before every pattern. The page of Claude Code says that a pattern
+            # without a slash matches in any folder, and the examples of Kiro and Antigravity point to it.
+            if agent == "amp" or agent in {"antigravity", "claude", "kiro"} and anywhere:
+                pattern = "**/" + pattern
+            found.append(pattern)
+    return tuple(found) if len(found) <= 40 else ()
+
+
+@lru_cache(maxsize=1024)
+def _reading(agent, path, text):
+    """Say when this agent loads this guide by its page: ALWAYS, UNSURE, or the patterns that limit it."""
+    if not _opens_header(text):
+        return ALWAYS
+    place = _place(path)
+    if agent == "grok" and place.folder != ".cursor/rules":
+        return ALWAYS  # Its page says that these files are loaded in full, without the header.
+    if place.folder not in _FOLDERS:
+        names = _PLAIN_ALWAYS.get(agent)
+        return ALWAYS if names is not None and (not names or place.name in names) else UNSURE
+    if place.folder not in _HEADERS:
+        return UNSURE
+    fields, broken = _header(text)
+    if fields is None:
+        return ALWAYS if broken and agent in _BROKEN else UNSURE
+    header = _AMP if agent == "amp" else _HEADERS[place.folder]
+    known = (header.switch, *header.keys, *header.other)
+    if any(name not in known and name.lower() in map(str.lower, known) for name in fields):
+        return UNSURE  # The page spells this key in another way.
+    if header.switch in fields:
+        listed, values = fields[header.switch]
+        quoted, mode = (False, "") if listed else values[0]
+        if header.switch == "alwaysApply":
+            mode = "" if quoted else mode.lower() if mode in {"True", "TRUE", "False", "FALSE"} else mode
+        if mode == header.always:
+            return ALWAYS
+        if not mode or mode != header.limits:
+            return UNSURE
+        # The agent can also pick such a rule from its description, whatever the globs say.
+        if place.folder in {".continue/rules", ".trae/rules"} and "description" in fields:
+            return UNSURE
+    elif header.switch and header.switch != "alwaysApply":
+        return header.missing
+    if any(name in fields for name in header.other):
+        return UNSURE
+    values = [value for key in header.keys for value in fields.get(key, (False, ()))[1]]
+    if not any(key in fields for key in header.keys):
+        return UNSURE if header.switch in fields else header.missing
+    return _selectors(agent, values) or UNSURE
+
+
+def _could_meet(first, second):
+    """Say whether one file could match both patterns. A doubt counts as yes."""
+    for a, b in zip(first.split("/"), second.split("/")):
+        if "*" in a or "*" in b:
+            break
+        if a.casefold() != b.casefold():
+            return False
+    else:
+        return True  # The two are equal, or one is a folder of the other.
+    return clash_markdown._could_intersect(first, second)
+
+
+def _based(path, patterns):
+    base = _place(path).base
+    return [base + "/" + pattern if base else pattern for pattern in patterns]
+
+
+def together(selected, paths, texts):
+    """Decide the scope of two guides for the named agents: APART, REVIEW or STRONG.
+
+    Each named agent that reads both guides decides on its own, and the highest answer counts. Each
+    reader of only one guide is held against each reader of only the other. So one more name in the
+    list never lowers the answer.
+    """
+    left, right = ([agent for agent in readers(path) if agent in selected] for path in paths)
+    pairs = [(agent, agent) for agent in left if agent in right]
+    pairs += [(a, b) for a in left if a not in right for b in right if b not in left]
+    answer = APART
+    for a, b in pairs:
+        first, second = _reading(a, paths[0], str(texts[0])), _reading(b, paths[1], str(texts[1]))
+        if first == second == ALWAYS:
+            return STRONG
+        if (isinstance(first, str) or isinstance(second, str) or any(
+                _could_meet(x, y) for x in _based(paths[0], first) for y in _based(paths[1], second))):
+            answer = REVIEW
+    return answer
+
+
+def _header_notes(documents, selected):
+    """Name each rule file whose header may not be valid YAML, and what the pages say. Quote nothing."""
+    notes = []
+    for path, text in documents.items():
+        agents = [agent for agent in readers(path) if agent in selected]
+        if _place(path).folder not in _HEADERS or not _opens_header(text):
+            continue
+        fields, broken = _header(str(text))
+        if fields is not None:
+            continue
+        said, silent, loads = [], [], False
+        for agent in agents:
+            title = BY_ID[agent].title
+            if agent == "grok" and _place(path).folder != ".cursor/rules":
+                said.append(f"By the page of {title}, the header is removed and the whole file loads.")
+            elif agent in _BROKEN:
+                said.append(f"By the page of {title}, {_BROKEN[agent]}.")
+                if not broken:
+                    said.append("This tool cannot tell whether the header parses, so its scope stays unclear here.")
+                loads = broken
+            else:
+                silent.append(title)
+        said += [f"The page of {title} does not say what happens then, so its scope stays unclear here."
+                 for title in silent]
+        notes.append(_note(
+            "agent-header-loads" if loads else "agent-header-unclear", path, None,
+            " ".join(["The header of this rule file may not be valid YAML as written.", *said]),
+            "Put the pattern in quotes. Use simple lines, without a tab."))
+    return notes
 
 
 class _Lines(list):
@@ -443,18 +694,21 @@ class _Documents(dict):
 
 
 def _guide(relative, text, selected=()):
+    if selected:
+        # together() decides the scope. The Action compares these readings between two snapshots.
+        guide = _Guide(text)
+        guide.globs = tuple((agent, _reading(agent, relative, text))
+                            for agent in readers(relative) if agent in selected)
+        return guide
     place = _place(relative)
     folder = place.folder if place else ""
-    known = folder in clash_inputs._RULES
-    if folder not in _FOLDERS or known and not selected:
+    if folder not in _FOLDERS or folder in clash_inputs._RULES:
         return text
     guide = _Guide(text)
     lines = text.splitlines()
     start = _KNOWN_FRONT_MATTER(lines)[0]
     if start:
-        header = lines[1:start - 1]
-        guide.globs, guide.always = (
-            _known_scope(folder, header, set(selected) & set(readers(relative))) if known else _scope(folder, header))
+        guide.globs, guide.always = _scope(folder, lines[1:start - 1])
     return guide
 
 
@@ -698,6 +952,7 @@ def agent_notes(documents, selected=(), changes=None, root=None):
                 "agent-rule-discarded", path, None,
                 "Google Antigravity drops a rule file without a known trigger in its front matter.",
                 "Add a trigger of always_on, model_decision, glob or manual."))
+    notes.extend(_header_notes(documents, selected) if selected else ())
     for agent in dict.fromkeys(name for name, *_ in _ORDER):
         if selected and agent not in selected:
             continue
@@ -854,10 +1109,12 @@ def _changed(values):
 def reading(selected=()):
     """Read the guides of every agent in the table, or only those of the selected ones."""
     selected = tuple(selected)
-    run = {"root": None, "base": None, "deleted": None, "unused": (), "scanned": None}
+    run = {"root": None, "base": None, "deleted": None, "unused": (), "scanned": None, "texts": {}}
 
     def load_project(root):
-        return _load(root, selected)
+        documents, skipped = _load(root, selected)
+        run["texts"] = documents
+        return documents, skipped
 
     def is_policy_path(relative):
         if PurePosixPath(relative).is_absolute():
@@ -888,8 +1145,14 @@ def reading(selected=()):
         run.update(root=root, base=base, deleted=None)
         return _KNOWN_LINES(root, base, *args, **options)
 
+    def scope(paths):
+        return together(selected, paths, [run["texts"][path] for path in paths])
+
+    def scopes_overlap(first, second, *paths):
+        return scope(paths) != APART if selected else _KNOWN_OVERLAP(first, second, *paths)
+
     def note_unused(documents, root):
-        run["scanned"] = root
+        run["scanned"], run["texts"] = root, documents
         run["unused"] = unused_guides(selected[0], documents, root) if len(selected) == 1 else ()
 
     def scan_documents(documents, *args, **options):
@@ -900,8 +1163,12 @@ def reading(selected=()):
         note_unused(documents, root)
         return known_observations(report, documents, root)
 
-    def compare(paths, *args, **options):
-        found = _KNOWN_COMPARE(paths, *args, **options)
+    def compare(paths, left, right, *args, **options):
+        if selected:
+            # The scanner ranks by selectors and by one flag. Hand it the decision in that flag.
+            left = replace(left, globs=(), uncertain=scope(paths) != STRONG)
+            right = replace(right, globs=(), uncertain=False)
+        found = _KNOWN_COMPARE(paths, left, right, *args, **options)
         if any(path in run["unused"] for path in paths) or (
                 len(selected) == 1 and _never_together(selected[0], paths)):
             found = [dict(item, confidence="review") if item["confidence"] == "strong" else item for item in found]
@@ -928,6 +1195,7 @@ def reading(selected=()):
             ("changed_paths", _KNOWN_PATHS, changed_paths), ("changed_lines", _KNOWN_LINES, changed_lines),
             ("front_matter", _KNOWN_FRONT_MATTER, _front_matter), ("parse_document", _KNOWN_PARSE, _parse_document),
             ("related_directories", _KNOWN_RELATED, _related_directories), ("compare", _KNOWN_COMPARE, compare),
+            ("scopes_overlap", _KNOWN_OVERLAP, scopes_overlap),
             ("scan_documents", _KNOWN_SCAN, scan_documents), ("observations", known_observations, observations),
             ("loading_notes", _KNOWN_NOTES, loading_notes)):
         changes.extend((module, name, new) for module in list(sys.modules.values())
@@ -937,7 +1205,10 @@ def reading(selected=()):
         kept = [tuple(path for path in paths if set(readers(path)) & set(selected)) for paths in review.TOOL_PATHS]
         changes.append((review, "TOOL_PATHS", tuple(paths for paths in kept if paths)))
     with _changed(changes):
-        yield
+        try:
+            yield
+        finally:
+            _reading.cache_clear()
 
 
 # Output
@@ -964,7 +1235,7 @@ def describe(guides):
 
 def listing():
     return [{"agent": agent.id, "title": agent.title, "reads": list(agent.reads), "page": agent.page,
-             "verified": VERIFIED, "remark": agent.remark} for agent in AGENTS]
+             "pages_read": VERIFIED, "remark": agent.remark} for agent in AGENTS]
 
 
 def print_listing():
