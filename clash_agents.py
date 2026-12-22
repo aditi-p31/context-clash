@@ -147,10 +147,41 @@ AGENTS = (
           "/.clinerules means a single file, not the folder of Cline."),
 )
 BY_ID = {agent.id: agent for agent in AGENTS}
-# Older names and spellings that people are likely to type.
-ALIASES = {"devin-desktop": "windsurf", "devin-cli": "windsurf", "amazon-q": "amazonq", "q": "amazonq",
-           "claude-code": "claude", "gemini-cli": "gemini", "github-copilot": "copilot", "roo-code": "roo",
-           "kilocode": "kilo", "kilo-code": "kilo", "firebase-studio": "firebase", "factory": "droid"}
+# Longer and older names that people are likely to type. No name may lead to two rows.
+LONG_NAMES = {
+    "aider": ("aider-chat",),
+    "amazonq": ("amazon-q", "q", "amazon-q-developer", "aws-q", "aws-q-developer"),
+    "amp": ("ampcode", "amp-code", "sourcegraph-amp"),
+    "antigravity": ("google-antigravity",),
+    "augment": ("augment-code", "augmentcode"),
+    "claude": ("claude-code", "anthropic-claude", "anthropic-claude-code"),
+    "cline": ("cline-bot",),
+    "codex": ("openai-codex", "codex-cli"),
+    "continue": ("continue-dev",),
+    "copilot": ("github-copilot",),
+    "cursor": ("cursor-ai", "anysphere-cursor"),
+    "devin": ("devin-ai", "cognition-devin"),
+    "droid": ("factory", "factory-droid", "factory-ai"),
+    "firebase": ("firebase-studio", "google-firebase-studio"),
+    "gemini": ("gemini-cli", "google-gemini", "google-gemini-cli"),
+    "goose": ("block-goose",),
+    "grok": ("grok-build", "xai-grok", "xai-grok-build"),
+    "jules": ("google-jules",),
+    "junie": ("jetbrains-junie",),
+    "kilo": ("kilocode", "kilo-code"),
+    "kiro": ("aws-kiro", "amazon-kiro"),
+    "opencode": ("open-code", "sst-opencode"),
+    "openhands": ("open-hands",),
+    "qodo": ("qodo-ai",),
+    "qwen": ("qwen-code", "alibaba-qwen", "alibaba-qwen-code"),
+    "replit": ("replit-agent",),
+    "roo": ("roo-code", "roocode"),
+    "trae": ("trae-ai", "bytedance-trae"),
+    "warp": ("warp-dev", "warp-terminal"),
+    "windsurf": ("devin-desktop", "devin-cli", "codeium-windsurf"),
+    "zed": ("zed-editor", "zed-industries"),
+}
+ALIASES = {name: agent for agent, names in LONG_NAMES.items() for name in names}
 
 _DEPTH = {".trae/rules": 3}
 # Which guides one agent leaves out, by its own page. The steps are for one folder. If a name
@@ -313,7 +344,10 @@ def parse_agents(value):
         raise ValueError("Name at least one agent. See --list-agents.")
     for name in names:
         if name not in BY_ID:
-            raise ValueError("Unknown agent in --agents. See --list-agents.")
+            # The user typed this word, so a local message may show it. The Action has a fixed text of its own.
+            word = "".join(char if char.isprintable() else "?" for char in name[:40])
+            raise ValueError(f"Unknown agent in --agents: '{word}'. The short names are "
+                             + ", ".join(agent.id for agent in AGENTS if agent.reads) + ". See --list-agents.")
         if not BY_ID[name].reads:
             raise ValueError(f"{BY_ID[name].title} loads no guide by itself. Use --pair for two named files.")
     return tuple(agent.id for agent in AGENTS if agent.id in names)
@@ -926,11 +960,43 @@ def _folder_agents(mode):
 # Notes
 
 
+class _Kind(str):
+    """The kind of a note about one agent. The shared files name the agent, but copy no message."""
+
+    agent = ""
+
+
+def _about(kind, agent):
+    kind = _Kind(kind)
+    kind.agent = BY_ID[agent].title
+    return kind
+
+
 def _note(kind, path, target, message, check):
     return {"kind": kind, "path": path, "line": None, "target": target, "message": message, "check": check}
 
 
-def agent_notes(documents, selected=(), changes=None, root=None):
+def _claude_notes(documents, root, told):
+    """Name each AGENTS.md that Claude Code leaves out because of a CLAUDE.md in another folder.
+
+    The scanner has this note for two guides in one folder. told holds the guides that it named.
+    """
+    return [_note(
+        "claude-no-import", used, path,
+        "Claude Code may not load the second guide. By its page it leaves an AGENTS.md out by default "
+        "if a CLAUDE.md is in the same folder or in the project root. No @ mention leads to the second guide.",
+        f"If its rules should count, import it in a CLAUDE.md. Verify with /memory. Page: {BY_ID['claude'].page}")
+        for path, used in unused_guides("claude", documents, root).items()
+        if path not in told and _folder(path) != _folder(used)]
+
+
+def _folder(path):
+    """The folder of a guide. A CLAUDE.md in .claude counts for the folder that holds .claude."""
+    base, key = _key(path)
+    return base, key == ".claude/agents.md"
+
+
+def agent_notes(documents, selected=(), changes=None, root=None, told=()):
     """Say which guide an agent skips, only where its page states the rule."""
     notes, roots = [], set()
     elsewhere = getattr(documents, "elsewhere", ())
@@ -942,7 +1008,7 @@ def agent_notes(documents, selected=(), changes=None, root=None):
                 continue
             roots.add((base, agent))
             notes.append(_note(
-                "agent-root-only", path, None,
+                _about("agent-root-only", agent), path, None,
                 f"{BY_ID[agent].title} reads this kind of guide from the project root. This one is in a subfolder"
                 + (" and was not read." if selected else "."),
                 "It counts only when that subfolder is opened as the project. Scan the subfolder on its own."))
@@ -953,6 +1019,7 @@ def agent_notes(documents, selected=(), changes=None, root=None):
                 "Google Antigravity drops a rule file without a known trigger in its front matter.",
                 "Add a trigger of always_on, model_decision, glob or manual."))
     notes.extend(_header_notes(documents, selected) if selected else ())
+    notes.extend(_claude_notes(documents, root, told) if "claude" in selected else ())
     for agent in dict.fromkeys(name for name, *_ in _ORDER):
         if selected and agent not in selected:
             continue
@@ -1184,7 +1251,8 @@ def reading(selected=()):
                           message="No @ mention leads to AGENTS.md. Claude Code defaults to CLAUDE.md here.",
                           check="If these rules should be shared, import AGENTS.md in CLAUDE.md. Verify with /memory.")
                      if n["kind"] == "claude-import-unresolved" and n["target"] in run["unused"] else n for n in notes]
-        return notes + agent_notes(documents, selected, options.get("changes"), run["scanned"])
+        told = [n["target"] for n in notes if n["kind"].startswith("claude-")]
+        return notes + agent_notes(documents, selected, options.get("changes"), run["scanned"], told)
 
     changes = [(clash_markdown, "POLICY_DIRS", clash_markdown.POLICY_DIRS | _HIDDEN)]
     # The Action compares two snapshots with a function of its own.
@@ -1217,6 +1285,9 @@ def reading(selected=()):
 def guide_agents(documents, selected=()):
     """Name the agents that read each guide. A selection leaves the other agents out."""
     return {path: [agent for agent in readers(path) if not selected or agent in selected] for path in documents}
+
+
+NO_GUIDE = "The named agents read no guide in this scan. See --list-agents for the files that each agent reads."
 
 
 def describe(guides):

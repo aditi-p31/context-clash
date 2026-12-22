@@ -247,6 +247,40 @@ class TableTests(Project):
                     self.assertFalse(lines.search(name) and not clash_agents.is_new(name), name)
 
 
+    def test_no_long_name_leads_to_two_rows(self):
+        names = [name for names in clash_agents.LONG_NAMES.values() for name in names]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(set(names) & set(clash_agents.BY_ID), set())
+        self.assertEqual(set(clash_agents.LONG_NAMES), set(clash_agents.BY_ID))
+        for agent, long_names in clash_agents.LONG_NAMES.items():
+            for name in long_names:
+                self.assertEqual((name, clash_agents.ALIASES[name]), (name.strip().lower(), agent))
+        for agent in clash_agents.AGENTS:
+            product = agent.title.split(" (")[0].lower().replace(" ", "-")
+            self.assertEqual(clash_agents.ALIASES.get(product, product), agent.id)
+        for name, agent in (("openai-codex", "codex"), ("augment-code", "augment"), ("Claude-Code", "claude"),
+                            ("github-copilot", "copilot"), ("xai-grok-build", "grok"), ("jetbrains-junie", "junie")):
+            self.assertEqual(clash_agents.parse_agents(name), (agent,))
+
+    def test_both_guides_start_with_the_checkout(self):
+        for name, first in (("agent-files.md", "python3 clash_options.py --list-agents"),
+                            ("sarif.md", "python3 clash_options.py /path/to/project --sarif context-clash.sarif")):
+            text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+            blocks = re.findall(r"(?ms)^```sh\n(.*?)^```", text)
+            self.assertEqual(blocks[0], "git clone https://github.com/aditi-p31/context-clash.git\ncd context-clash\n")
+            self.assertTrue(blocks[1].startswith(first))
+            self.assertIn("These two lines go away when the installed command has the options.", text)
+
+    def test_the_guide_does_not_promise_too_much(self):
+        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")
+        self.assertNotIn("nothing changes for existing users", text)
+        self.assertIn("The reading of headers in the files of the original five families does not change. More guides "
+                      "are read, so a project with new guides can get new findings.", text)
+        # The page of Google Antigravity speaks of two plain guides, not of rule files.
+        self.assertIn("fails open, but only about `AGENTS.md` and `GEMINI.md`. For a rule file it says only that a "
+                      "missing header or an unknown trigger discards the file.", text)
+
+
 class ReadingTests(Project):
     def test_everything_is_restored_even_after_an_error(self):
         def state():
@@ -1374,6 +1408,38 @@ class NoteTests(Project):
         self.assertEqual(self.notes("--agents", "opencode"), [("agent-first-match", "AGENTS.md", "CLAUDE.md")])
         self.assertEqual(self.notes("--agents", "claude"), [])
 
+    def test_a_subfolder_guide_that_claude_code_leaves_out(self):
+        """The pair is still shown, and the note says that this agent may not load the file."""
+        self.put("CLAUDE.md", "Always run `npm run lint`.\nUse Node.js 20.\n")
+        self.put("apps/web/AGENTS.md", "Never run `npm run lint`.\nUse Node.js 18.\n")
+
+        def notes(*args):
+            report = self.report(*args)
+            self.assertEqual((len(report["pairs"]), len(report["candidates"])), (1, 2))
+            return [n for n in report["coverage_notes"] if n["kind"].startswith("claude-")]
+
+        for agents in ("claude", "claude,codex"):
+            note, = notes("--agents", agents)
+            self.assertEqual((note["kind"], note["path"], note["target"]),
+                             ("claude-no-import", "CLAUDE.md", "apps/web/AGENTS.md"))
+            self.assertIn("Claude Code may not load the second guide.", note["message"])
+            self.assertIn(clash_agents.BY_ID["claude"].page, note["check"])
+            self.assertNotIn("lint", note["message"] + note["check"])
+            text = self.run_cli(self.root, "--agents", agents)[1]
+            self.assertIn("CLAUDE.md \u2192 apps/web/AGENTS.md  Claude Code may not load", text)
+        for args in ((), ("--agents", "all"), ("--agents", "codex,opencode")):
+            self.assertEqual([n for n in self.report(*args)["coverage_notes"] if n["kind"].startswith("claude-")], [])
+        self.put("CLAUDE.md", "@apps/web/AGENTS.md\nAlways run `npm run lint`.\nUse Node.js 20.\n")
+        self.assertEqual(notes("--agents", "claude"), [])
+        # One note for each guide, also where the scanner has a note of its own.
+        self.put("CLAUDE.md", "Always run `npm run lint`.\n")
+        for name in ("AGENTS.md", ".claude/AGENTS.md", "apps/web/CLAUDE.md", "apps/api/AGENTS.md"):
+            self.put(name, f"Rules of {name}.\n")
+        found = [(n["path"], n["target"]) for n in self.report("--agents", "claude")["coverage_notes"]]
+        self.assertEqual(sorted(found), [
+            ("CLAUDE.md", ".claude/AGENTS.md"), ("CLAUDE.md", "AGENTS.md"), ("CLAUDE.md", "apps/api/AGENTS.md"),
+            ("apps/web/CLAUDE.md", "apps/web/AGENTS.md")])
+
     def test_stated_order_of_each_agent(self):
         for first, second in (("AGENTS.override.md", "AGENTS.md"), ("WARP.md", "AGENTS.md"), (".rules", "AGENTS.md"),
                               (".junie/AGENTS.md", "AGENTS.md"), ("AGENTS.md", ".junie/guidelines.md"),
@@ -1614,6 +1680,30 @@ class OptionTests(Project):
                 code, out, err = self.run_cli(*args)
                 self.assertEqual((code, out), (2, ""))
                 self.assertIn("error:", err)
+
+    def test_an_unknown_agent_is_named(self):
+        for value, word in (("claude,copilot,gemini-cli,windsurf,foo", "'foo'"), ("claude_code", "'claude_code'"),
+                            ("cod", "'cod'"), ("a\x1b[31m\u202e%s", "'a?[31m?%s'"), ("x" * 90, "'" + "x" * 40 + "'")):
+            with self.subTest(value=value), patch.object(review, "main", side_effect=AssertionError):
+                code, out, err = self.run_cli(self.root, "--agents", value)
+                self.assertEqual((code, out, len(err.splitlines())), (2, "", 1))
+                self.assertIn("Unknown agent in --agents: " + word + ".", err)
+                self.assertIn(", ".join(agent.id for agent in clash_agents.AGENTS if agent.reads), err)
+                self.assertIn("--list-agents", err)
+
+    def test_a_scan_without_a_guide_for_the_named_agents_says_so(self):
+        self.put("CLAUDE.md")
+        code, out, _ = self.run_cli(self.root, "--agents", "codex")
+        self.assertEqual((code, out.splitlines()[0]), (2, clash_agents.NO_GUIDE))
+        self.assertIn("--list-agents", clash_agents.NO_GUIDE)
+        self.assertNotIn("Guides and the agents that read them.", out)
+        self.assertNotIn("read no guide", self.run_cli(self.root, "--agents", "claude")[1])
+        self.assertEqual(self.report("--agents", "codex")["agents"], {"selected": ["codex"], "guides": {}})
+
+    def test_h_alone_stays_ambiguous_as_on_main(self):
+        old, new = self.run_cli("--h", run=old_main), self.run_cli("--h")
+        self.assertEqual(old, new)
+        self.assertEqual(new[0], 2)
 
     def test_help_keeps_the_present_text_and_adds_the_options(self):
         code, old, _ = self.run_cli("--help", run=old_main)

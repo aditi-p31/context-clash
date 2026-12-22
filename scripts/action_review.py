@@ -14,7 +14,7 @@ sys.path.insert(0, str(ACTION))
 
 from clash_agents import parse_agents, reading
 from clash_inputs import _check_links, load_project
-from clash_sarif import NOTES, sarif_log, workspace_target, write_json
+from clash_sarif import NOTES, Guidance, sarif_log, selection, workspace_target, write_json
 from context_clash_review import scan_documents
 from scripts.action_evidence import EvidenceUnavailable, observations
 
@@ -28,6 +28,7 @@ COVERAGE_GUIDANCE = {
     "codex-no-auto-load": "Codex does not load CLAUDE.md by default. Check whether shared rules belong in AGENTS.md.",
 }
 COVERAGE_GUIDANCE.update((kind, text) for kind, text in NOTES.items() if kind.startswith("agent-"))
+COVERAGE_GUIDANCE = Guidance(COVERAGE_GUIDANCE)
 
 
 def reference(evidence):
@@ -278,7 +279,8 @@ def main():
     report = scan_documents(documents, skipped, root=project)
     if sarif and report["status"] != "incomplete":
         # Uploading a partial file could close alerts whose findings still exist.
-        write_json(sarif, sarif_log(report, withhold=True))
+        agents = os.environ.get("CLASH_AGENTS", "")
+        write_json(sarif, sarif_log(report, withhold=True, agents=parse_agents(agents) if agents else None))
     extra = compare_snapshots(report, documents, base, project) if base is not None else {}
     candidates = report["candidates"]
     counts = {
@@ -313,6 +315,13 @@ def main():
     return 0
 
 
+def summary_size():
+    try:
+        return os.path.getsize(os.environ.get("GITHUB_STEP_SUMMARY", ""))
+    except OSError:
+        return 0
+
+
 def run():
     """Read the five original families, or the agents that the workflow asks for."""
     agents = os.environ.get("CLASH_AGENTS", "")
@@ -323,8 +332,13 @@ def run():
     except ValueError:
         print("Invalid agents value. Choose all, or names from --list-agents such as cline,codex.", file=sys.stderr)
         return 2
+    before = summary_size()
     with reading(selected):
-        return main()
+        code = main()
+    if summary_size() > before:
+        append_runner_file("GITHUB_STEP_SUMMARY", f"\nAgents in this review: `{selection(selected)}`.\n",
+                           Path(os.environ["GITHUB_WORKSPACE"]))
+    return code
 
 
 if __name__ == "__main__":

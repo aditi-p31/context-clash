@@ -1,22 +1,25 @@
 """Scan several local checkouts and write one table without guide text.
 
 Each checkout gives one row in a CSV file and one line in a JSONL file. The
-rows hold the tool version, the agents, counts, rule names and two digests of the inputs, so
-that a reader with the same checkouts can repeat the scan and compare. One digest
-covers the guides. The other covers each package.json that the command check
-looked for, and the @ mentions that were followed when one agent was selected.
-The JSONL file also names each package.json and gives it its own digest. A word
-after an @ can be anything, so the files hold only two counts for the mentions
-and no name or digest of a single one. Nothing is cloned or run.
+rows hold the commit of the checkout, the tool version, the agents, counts,
+rule names and two digests of the inputs, so that a reader with the same
+checkouts can repeat the scan and compare. One digest covers the guides. The
+other covers each package.json that the command check looked for, and the @
+mentions that were followed when one agent was selected. The JSONL file also
+names each package.json and gives it its own digest. A word after an @ can be
+anything, so the files hold only two counts for the mentions and no name or
+digest of a single one. Nothing is cloned or run.
 """
 
 import argparse
 import csv
 import hashlib
+import io
 import json
 import os
 import platform
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -26,9 +29,9 @@ import clash_inputs
 import context_clash_review as review
 from clash_sarif import summary
 
-COLUMNS = ("checkout", "tool_version", "agent_table", "agents", "python", "status", "guides", "pairs", "candidates",
-           "strong", "coverage_notes", "limitations", "rules", "guides_sha256", "other_files", "mentions_read",
-           "mentions_not_found", "other_files_sha256")
+COLUMNS = ("checkout", "commit", "tool_version", "agent_table", "agents", "python", "status", "guides", "pairs",
+           "candidates", "strong", "coverage_notes", "limitations", "rules", "guides_sha256", "other_files",
+           "mentions_read", "mentions_not_found", "other_files_sha256")
 
 
 def digest(text):
@@ -62,9 +65,21 @@ def lines(entries):
     return "".join(f"{value}  {path}\n" for path, value in sorted(entries))
 
 
+def commit(folder):
+    """Return the commit of a Git checkout, or "" for any other folder. This changes nothing in it."""
+    try:
+        git = clash_inputs._git_reader(folder)
+        # A folder inside a repository could be untracked there, so only the top folder counts.
+        if git("rev-parse", "--show-prefix").strip():
+            return ""
+        return git("rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+    except (OSError, ValueError):
+        return ""
+
+
 def scan(folder, label, selected=()):
     row = dict.fromkeys(COLUMNS, "")
-    row.update(checkout=label, tool_version=review.VERSION, agent_table=clash_agents.VERIFIED,
+    row.update(checkout=label, commit=commit(folder), tool_version=review.VERSION, agent_table=clash_agents.VERIFIED,
                agents=" ".join(selected) or "all", python=platform.python_version())
     readers = []
 
@@ -116,6 +131,51 @@ def cell(value):
     return "'" + value if isinstance(value, str) and value[:1] in "=+-@" and value else value
 
 
+def label_folders(folders):
+    """Use the folder name. Names that repeat get the folder above in front, and more folders if needed."""
+    places = [folder.resolve() for folder in folders]
+    first = {}
+    for number, place in enumerate(places, 1):
+        if first.setdefault(place, number) != number:
+            raise ValueError(f"Checkout {number} is the same folder as checkout {first[place]}.")
+    sizes = [1] * len(places)
+    while True:
+        labels = ["/".join(place.parts[-size:]).replace("//", "/") for place, size in zip(places, sizes)]
+        count = Counter(labels)
+        again = [number for number, label in enumerate(labels)
+                 if count[label] > 1 and sizes[number] < len(places[number].parts)]
+        if not again:
+            break
+        for number in again:
+            sizes[number] += 1
+    for number, (place, label) in enumerate(zip(places, labels), 1):
+        if not place.name or not label.isprintable():
+            raise ValueError(f"Checkout {number} needs a folder name of printable characters.")
+    return labels
+
+
+def create(files):
+    """Create each new file with its text. If one fails, remove the others, so that a second try can start."""
+    made = []
+    try:
+        for path, text in files:
+            with open(path, "x", encoding="utf-8", newline="") as stream:
+                made.append(path)
+                stream.write(text)
+    except BaseException:
+        remove(made)
+        raise
+    return made
+
+
+def remove(paths):
+    for path in paths:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Scan local checkouts into one table without guide text.")
     parser.add_argument("checkouts", nargs="+", type=Path, help="local project folders")
@@ -123,26 +183,38 @@ def main(argv=None):
     parser.add_argument("--jsonl", type=Path, required=True, metavar="FILE", help="new file with guide digests")
     parser.add_argument("--agents", metavar="LIST", help="read only the guides of these agents")
     args = parser.parse_args(argv)
-    labels = [folder.resolve().name for folder in args.checkouts]
-    if len(set(labels)) != len(labels) or not all(label and label.isprintable() for label in labels):
-        parser.error("Each checkout needs its own printable folder name.")
     try:
+        labels = label_folders(args.checkouts)
         selected = clash_agents.parse_agents(args.agents) if args.agents is not None else ()
     except ValueError as error:
         parser.error(str(error))
     if args.csv == args.jsonl or any(os.path.lexists(str(path)) for path in (args.csv, args.jsonl)):
         parser.error("Choose two new output files.")
+    for option, path in (("--csv", args.csv), ("--jsonl", args.jsonl)):
+        if not os.path.isdir(str(path.parent)):
+            parser.error(f"The folder for {option} does not exist. Create it first.")
+    try:
+        # A trial before the scan, so that a long run does not end without a table.
+        remove(create([(args.csv, ""), (args.jsonl, "")]))
+    except (OSError, ValueError):
+        parser.error("The output files cannot be created. Check the folders and choose two new files.")
     with clash_agents.reading(selected):
         rows = [scan(folder, label, selected) for folder, label in zip(args.checkouts, labels)]
-    with open(args.csv, "x", encoding="utf-8", newline="") as stream:
-        table = csv.writer(stream, lineterminator="\n")
-        table.writerow(COLUMNS)
-        table.writerows([cell(row[name]) for name in COLUMNS] for row, *_ in rows)
-    with open(args.jsonl, "x", encoding="utf-8", newline="\n") as stream:
-        for row, guides, others in rows:
-            stream.write(json.dumps(dict(row, selected_agents=list(selected), files=guides,
-                                         other_files_read=others)) + "\n")
-    print(f"Scanned {len(rows)} checkouts. Complete: {sum(row['status'] == 'complete' for row, *_ in rows)}.")
+    stream = io.StringIO()
+    table = csv.writer(stream, lineterminator="\n")
+    table.writerow(COLUMNS)
+    table.writerows([cell(row[name]) for name in COLUMNS] for row, *_ in rows)
+    lines_of_json = "".join(json.dumps(dict(row, selected_agents=list(selected), files=guides,
+                                            other_files_read=others)) + "\n" for row, guides, others in rows)
+    try:
+        create([(args.csv, stream.getvalue()), (args.jsonl, lines_of_json)])
+    except (OSError, ValueError):
+        parser.error("The output files could not be written after the scan. No file was left. "
+                     "Check the folders and the free space, then run the command again.")
+    found = Counter(complete=0)
+    found.update(row["status"] for row, *_ in rows)
+    print(f"Scanned {len(rows)} checkouts. "
+          + " ".join(f"{status.replace('-', ' ').capitalize()}: {count}." for status, count in sorted(found.items())))
     return 0
 
 

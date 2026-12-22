@@ -44,7 +44,7 @@ def _parser():
 
 def _names(arguments, *options):
     """Notice an option of the main parser, also in a shortened form."""
-    used = {item.split("=", 1)[0] for item in arguments if item.startswith("--") and len(item) > 3}
+    used = {item.split("=", 1)[0] for item in arguments if item.startswith("--") and len(item) > 2}
     return any(option.startswith(name) for name in used for option in options)
 
 
@@ -83,7 +83,8 @@ def _recording(selected, counts_only):
     def context(report):
         result = known["context_for"](report)
         if "agents" in report and not state["text"]:
-            result["Guides by agent"] = "; ".join(clash_agents.describe(report["agents"]["guides"]))
+            result["Guides by agent"] = "; ".join(
+                clash_agents.describe(report["agents"]["guides"])) or clash_agents.NO_GUIDE
         links = [note["path"] for note in report.get("coverage_notes", ()) if note["kind"] == "agent-link-skipped"]
         if links and not state["text"]:
             result["Links that were not followed"] = ", ".join(links)
@@ -102,8 +103,9 @@ def _recording(selected, counts_only):
         if counts_only:
             return _counts(report)
         if "agents" in report:
-            print("Guides and the agents that read them.")
-            for entry in clash_agents.describe(report["agents"]["guides"]):
+            guides = clash_agents.describe(report["agents"]["guides"])
+            print("Guides and the agents that read them." if guides else clash_agents.NO_GUIDE)
+            for entry in guides:
                 print("  " + review.printable(entry))
         state["text"] = True
         return known["print_text"](report)
@@ -133,22 +135,27 @@ def run(argv=None):
         else:
             clash_agents.print_listing()
         return 0
-    if "-h" in rest or _names(rest, "--help"):
+    # The main parser refuses --h, because it can also mean --html.
+    if "-h" in rest or _names([item for item in rest if item.split("=", 1)[0] != "--h"], "--help"):
         try:
             with _recording((), False):
                 review.main(["--help"])
         except SystemExit:
             print("\n" + parser.format_help().strip())
         return 0
-    selected = ()
+    selected, named = (), None
     try:
         if args.agents is not None:
-            selected = clash_agents.parse_agents(args.agents)
+            selected = named = clash_agents.parse_agents(args.agents)
             if _names(rest, "--pair", "--setup-semantic"):
                 raise ValueError("--agents needs a project. It cannot be used with --pair or --setup-semantic.")
         prefix = clash_sarif.check_prefix(args.path_prefix)
         exports = [item for item in ((args.sarif, ".sarif"), (args.gitlab, ".json")) if item[0] is not None]
-        if exports and _names(rest, "--pair", "--focus", "--related-since", "--setup-semantic"):
+        if exports and _names(rest, "--changed-since", "--review-since", "--related-since"):
+            raise ValueError("--sarif and --gitlab cannot be used with --changed-since, --review-since or "
+                             "--related-since. A file with only part of the findings makes the other alerts "
+                             "look closed when it is uploaded.")
+        if exports and _names(rest, "--pair", "--focus", "--setup-semantic"):
             raise ValueError("--sarif and --gitlab need a project review with conflict candidates.")
         if args.sarif_include_text and args.sarif is None:
             raise ValueError("--sarif-include-text needs --sarif FILE.")
@@ -165,7 +172,7 @@ def run(argv=None):
     try:
         if args.sarif is not None:
             clash_sarif.write_json(args.sarif, clash_sarif.sarif_log(
-                seen["report"], prefix=prefix, include_text=args.sarif_include_text))
+                seen["report"], prefix=prefix, include_text=args.sarif_include_text, agents=named))
         if args.gitlab is not None:
             clash_sarif.write_json(args.gitlab, clash_sarif.gitlab_report(seen["report"], prefix=prefix))
     except OSError:

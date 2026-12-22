@@ -2,7 +2,14 @@
 
 Context Clash reads the project guides of the agents in this table. The table in `clash_agents.py` drives discovery, `--list-agents`, `--agents`, the loading notes and the `agents` input of the Action. The dates say when each page was read. They do not say that the agent itself was run. No agent was run for this table.
 
-Run the commands on this page from a Context Clash checkout. `clash_options.py` accepts every option of `context_clash_review.py` as well.
+First get a Context Clash checkout. These two lines go away when the installed command has the options.
+
+```sh
+git clone https://github.com/aditi-p31/context-clash.git
+cd context-clash
+```
+
+Run the commands on this page from there. `clash_options.py` accepts every option of `context_clash_review.py` as well.
 
 ```sh
 python3 clash_options.py --list-agents
@@ -12,7 +19,7 @@ python3 clash_options.py /path/to/project --agents cline,codex
 
 The installed `context-clash` command, `context_clash_review.py` and the commit hook do not use this table yet. They read the files that they read before. The Action uses it only if the workflow sets the input `agents`. See [the Action guide](action.md#read-more-agents-and-write-a-sarif-file).
 
-`--list-agents` prints the table. Add `--format json` for a program. There the key `pages_read` holds the date. `--agents` limits a review to the guides that the named agents read. `--agents all` is the same as leaving it out. `--root-only` still reviews only the original root files. It can be combined with `--agents`.
+`--list-agents` prints the table. Add `--format json` for a program. There the key `pages_read` holds the date. `--agents` limits a review to the guides that the named agents read. It also takes common long names, such as `openai-codex`, `augment-code` and `github-copilot`. A word that it does not know is refused and named in the message. If the named agents read no guide, the report says so. `--agents all` is the same as leaving it out. `--root-only` still reviews only the original root files. It can be combined with `--agents`.
 
 ## The table
 
@@ -80,7 +87,7 @@ Certain means that all of this holds for each named agent that reads both files.
 
 If you name several agents, each of them decides on its own and the highest answer counts. So a list is never quieter than one of its agents. With `--agents claude,grok`, two rules in `.claude/rules` with separate `paths` are compared, because the [Grok Build page](https://docs.grok.com/build/features/project-rules.md) says that Grok Build removes the header and loads both files. With `--agents claude` they are not compared. A named agent that reads only one of the two files is held against each named agent that reads only the other, by the same three points. So one more name in the list never lowers a match from `strong` to `review`. A list reads more files than one agent, so it can reach the size limits below sooner.
 
-A scan without `--agents`, or with `--agents all`, is outside this rule. It keeps the reading that the tool had before, so that nothing changes for existing users.
+A scan without `--agents`, or with `--agents all`, is outside this rule. The reading of headers in the files of the original five families does not change. More guides are read, so a project with new guides can get new findings.
 
 Two more cases are left out by the place of the files and not by a header: guides in two folders of which neither holds the other, such as `apps/web` and `apps/api`, and rules for two different Roo Code modes.
 
@@ -134,6 +141,8 @@ This is what the pages say about a header that does not parse. All were read on 
 | Cline | It "fails open", and the rule activates. | Always active |
 | Grok Build, for `.claude/rules` | The header is removed in any case. | Always active |
 | Amp, Google Antigravity, Augment Code, Continue, GitHub Copilot, Cursor, Kiro, Trae, Windsurf, and Grok Build for `.cursor/rules` | Nothing about rule files. | Uncertain, so `review` |
+
+The [Antigravity page](https://antigravity.google/docs/rules/), read on 2026-12-22, says that missing or malformed front matter fails open, but only about `AGENTS.md` and `GEMINI.md`. For a rule file it says only that a missing header or an unknown trigger discards the file.
 
 The report has one note for each such file, `agent-header-loads` or `agent-header-unclear`. It names the file and what the page says, and it quotes nothing from the header. The fix is to put the pattern in quotes and to use simple lines. The notes need `--agents` with a name.
 
@@ -220,10 +229,12 @@ Without `--agents`, or with `--agents all`, a project without a new guide gets t
 3. The new hidden folders hold more than 250,000 entries and no guide. The scan is `incomplete` and the exit code is 2. The old guides are still compared.
 4. The Action has the input `agents` and compares two snapshots, and only the base has a new guide. The summary counts it as a changed guide and its pairs as lost. The findings and the exit code stay the same. If that guide cannot be read, the base scan is `incomplete`. The comparison is then unavailable, and with `fail-on` set to `strong` or `any` the exit code is 2. Cases 1 and 3 can also be in the base only. The summary then counts the note as gone, or the comparison is unavailable in the same way.
 
-Six notes can appear. They are not conflicts. With `--agents`, a note about an agent appears only if you named that agent. This also holds for the older notes about Claude Code and Codex, and for the list of imports, which describes Claude Code. Notes about blocks that Next.js writes are about no agent and always appear.
+**An `AGENTS.md` that Claude Code may not load.** If you name `claude`, the note `claude-no-import` can name an `AGENTS.md` in a subfolder. It appears if a `CLAUDE.md` in the project root makes Claude Code leave that file out by default and no `@` mention leads to it. This follows the [Claude Code page](https://code.claude.com/docs/en/memory.md), read on 2026-12-22. The pair is still compared and shown. For two guides in one folder the tool had this note before.
+
+These six notes are new. They are not conflicts. With `--agents`, a note about an agent appears only if you named that agent. This also holds for the older notes about Claude Code and Codex, and for the list of imports, which describes Claude Code. Notes about blocks that Next.js writes are about no agent and always appear.
 
 - `agent-first-match` says that one agent prefers one of two guides in a folder. Without `--agents` it appears only when a file that belongs to that agent alone is present.
-- `agent-root-only` says that an agent reads this kind of guide from the project root only and that this one is in a subfolder.
+- `agent-root-only` names an agent that reads this kind of guide from the project root only. This one is in a subfolder.
 - `agent-link-skipped` says that a link can lead to a guide that was not read.
 - `agent-rule-discarded` says that Google Antigravity drops a rule file because its front matter has no known trigger.
 - `agent-header-loads` says that the header of a rule file does not look like valid YAML, and that the page of a named agent says that the rule then loads without a limit.
@@ -259,8 +270,20 @@ A match between two guides does not mean that one agent reads both. Check the li
 python3 examples/scan_checkouts.py checkouts/one checkouts/two --csv table.csv --jsonl guides.jsonl
 ```
 
-The CSV file has one row for each checkout with the tool version, the date of the agent table, the selected agents, the Python version, status, counts, rule names and two SHA-256 digests. The JSONL file adds each guide path, its digest and its agents, and each `package.json` that the tool looked for with its path and its digest or state. A word after an `@` in a guide can be a file name, a person or a password. So for the mentions that were followed both files hold only the number of files read, the number of targets not found, and their part in one combined digest. They hold no name and no single digest of a mentioned file, unless that file is itself a guide or a `package.json` listed above. Neither file holds a line of a guide or of another file. Both hold the name of the checkout folder, and the JSONL file holds the paths of guides and `package.json` files. Look at them before you share them. The row of a checkout does not depend on the other checkouts in the same run or on their order.
+The CSV file has one row for each checkout with its commit, the tool version, the date of the agent table, the selected agents, the Python version, status, counts, rule names and two SHA-256 digests. The JSONL file adds each guide path, its digest and its agents, and each `package.json` that the tool looked for with its path and its digest or state. A word after an `@` in a guide can be a file name, a person or a password. So for the mentions that were followed both files hold only the number of files read, the number of targets not found, and their part in one combined digest. They hold no name and no single digest of a mentioned file, unless that file is itself a guide or a `package.json` listed above. Neither file holds a line of a guide or of another file. Both hold the name of the checkout folder, for a repeated name also folders above it, and the JSONL file holds the paths of guides and `package.json` files. Look at them before you share them. Apart from the label of a repeated name, the row of a checkout does not depend on the other checkouts in the same run or on their order.
 
+The folders of both output files must exist, and the files must be new. This is checked before the first scan. The last line of the output counts each status that occurs.
+
+- `checkout` is the name of the folder. If two checkouts have the same name, both get the folder above in front, such as `owner/name`, and more folders if that repeats too.
+- `commit` is the commit that is checked out, if the folder is the top folder of a Git checkout and Git can read it. Otherwise it is empty. Changes that are not committed do not show here, only in the digests.
+- `tool_version` is the version of Context Clash. Also note the commit of the Context Clash checkout beside the table, because preview code can change under one version number.
+- `agent_table` is the date when the pages of the agent table were read. `agents` holds the selected agents, or `all`. `python` is the Python version.
+- `status` has four values. `complete` means that all guides that were found were read and at least one pair was compared. `incomplete` means that a file was skipped or a limit was reached, so findings can be missing. `no-comparable-pairs` means that nothing was skipped but there was no pair, for example with one guide. `unreadable` means that the folder is missing or could not be scanned, and the counts are empty.
+- `guides` is the number of guides that were read. `pairs` is the number of pairs of guides that were compared.
+- `candidates` counts findings for each pair of guides, so one line of a guide can be in many of them. A candidate is not a conflict yet. A person has to read both lines first.
+- `strong` is the part of `candidates` that are a direct match of two lines.
+- `coverage_notes` counts advisory notes, for example about a guide that an agent may not load. `limitations` counts files, folders or limits that made the scan `incomplete`.
+- `rules` gives the number of candidates for each rule name. The numbers add up to `candidates`.
 - `guides_sha256` covers the path and the text of each guide that was read.
 - `other_files` is the number of `package.json` files that the check of script names looked for. It looks for one only if two guides name different scripts for the same task. One that is missing has the state `absent`, and one that the tool cannot read has `unreadable`. After 128 of them the state is `not-read`.
 - `mentions_read` and `mentions_not_found` count the files that `@` mentions led to and the targets that do not exist. The tool follows mentions only if `--agents` names just `claude`, `amp` or `antigravity`, and one guide would be left out. See [what the gate stops on](#what-the-gate-stops-on). Otherwise both are 0. If the tool stopped at its limit of 128 files or 8 MiB, both are empty.
@@ -268,10 +291,10 @@ The CSV file has one row for each checkout with the tool version, the date of th
 
 Both digests cover the text after decoding as UTF-8, without a byte order mark. Two rows with the same tool version, table date, Python version, `agents` and digests had the same input for the findings. The digests do not cover links, files that were skipped, or other files in the checkout.
 
-A table from two synthetic checkouts looks like this.
+A table from two synthetic checkouts looks like this. Only the first one is a Git checkout.
 
 ```text
-checkout,tool_version,agent_table,agents,python,status,guides,pairs,candidates,strong,coverage_notes,limitations,rules,guides_sha256,other_files,mentions_read,mentions_not_found,other_files_sha256
-one,0.4.1.dev6,2026-12-22,all,3.9.6,complete,3,3,4,1,2,0,command-polarity=1 runtime-version=2 script-name=1,8f81165d299385ca0d9b3abffbe452de5d23623ae2c71d4754d1d192f2726fc0,1,0,0,a4d5dc8da0dbbe12dc35f3ec220b79ca29aa184a25d8fb8cb89e80491fc3bed4
-two,0.4.1.dev6,2026-12-22,all,3.9.6,complete,2,1,0,0,2,0,,404f6fb127c40cfcc5c7f546d1b0744246818c27dc283e8302e5b0756dbe29f6,0,0,0,
+checkout,commit,tool_version,agent_table,agents,python,status,guides,pairs,candidates,strong,coverage_notes,limitations,rules,guides_sha256,other_files,mentions_read,mentions_not_found,other_files_sha256
+one,a191789ea2f123373d6adc7532a9c362df12898d,0.4.1.dev6,2026-12-22,all,3.9.6,complete,3,3,3,1,2,0,command-polarity=1 runtime-version=1 script-name=1,d9a2227528cf33a86672cf1316ede80bd1c403c29c4acda4cbebc733d26e154d,1,0,0,a4d5dc8da0dbbe12dc35f3ec220b79ca29aa184a25d8fb8cb89e80491fc3bed4
+two,,0.4.1.dev6,2026-12-22,all,3.9.6,complete,2,1,0,0,2,0,,3f3f18b10ebce781ec4f7019e8b9c24952d952657b0a481bd5ba1041140f362e,0,0,0,
 ```

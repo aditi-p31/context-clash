@@ -101,6 +101,24 @@ ADVICE = ("This is a candidate for review. Both lines can be right for different
           "A scan without this result does not show that the guides agree.")
 
 
+def note_text(kind):
+    """The fixed text of a note. It names the agent if the note is about one agent."""
+    text, agent = NOTES.get(kind, "Review this guide locally."), getattr(kind, "agent", "")
+    return text.replace("One agent", agent, 1) if agent else text
+
+
+class Guidance(dict):
+    """The Action's texts for notes. A note about one agent names it."""
+
+    def get(self, kind, default=None):
+        return note_text(kind) if getattr(kind, "agent", "") else super().get(kind, default)
+
+
+def selection(agents):
+    """Say for which agents a review was made. None means that no agents were named, () means all."""
+    return "none named" if agents is None else ",".join(agents) or "all"
+
+
 def simple_path(path):
     """The Action's rule for paths that it may show."""
     return bool(re.fullmatch(r"[a-zA-Z0-9_./ -]{1,180}", path)) and not path.startswith("/") \
@@ -154,8 +172,11 @@ def _escape(text):
     return re.sub(r"([\\\[\]])", r"\\\1", text).replace("{", "{{").replace("}", "}}")
 
 
-def sarif_log(report, *, prefix="", include_text=False, withhold=False):
-    """Build the log. With withhold, leave out every path that the Action would not show."""
+def sarif_log(report, *, prefix="", include_text=False, withhold=False, agents=None):
+    """Build the log. With withhold, leave out every path that the Action would not show.
+
+    agents is the value of parse_agents, or None if no agents were named.
+    """
     from context_clash_review import VERSION
 
     def shown(path):
@@ -193,7 +214,7 @@ def sarif_log(report, *, prefix="", include_text=False, withhold=False):
         if note["kind"] in COUNTED:
             continue
         notice = {"descriptor": {"id": "coverage/" + note["kind"]}, "level": "note",
-                  "message": {"text": "Guide coverage. " + NOTES.get(note["kind"], "Review this guide locally.")}}
+                  "message": {"text": "Guide coverage. " + note_text(note["kind"])}}
         if shown(note["path"]):
             notice["locations"] = [_location(note["path"], prefix, note.get("line"))]
         notices.append(notice)
@@ -229,14 +250,17 @@ def sarif_log(report, *, prefix="", include_text=False, withhold=False):
                 "notifications": [{"id": name, "shortDescription": {"text": described[name]}}
                                   for name in sorted(described)],
             }},
-            "automationDetails": {"id": "context-clash/" + (quote(prefix) + "/" if prefix else "")},
+            # GitHub replaces the results of an earlier file with the same category, which is this id. So a
+            # selection has its own. A quoted folder never holds a plain "=".
+            "automationDetails": {"id": "context-clash/" + (quote(prefix) + "/" if prefix else "")
+                                  + (f"agents={selection(agents)}/" if agents is not None else "")},
             # A partial scan can miss findings, so it must not look like a clean run.
             "invocations": [{"executionSuccessful": report["status"] != "incomplete",
                              "toolExecutionNotifications": notices}],
             "originalUriBaseIds": {"%SRCROOT%": {"description": {"text": "The root of the repository."}}},
             "results": results,
-            "properties": {"status": report["status"], "guides": len(report["files"]),
-                           "pairs": report["pairs_reviewed"]},
+            "properties": {"status": report["status"], "agents": selection(agents),
+                           "guides": len(report["files"]), "pairs": report["pairs_reviewed"]},
         }],
     }
 

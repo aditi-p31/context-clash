@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import unquote
 
+import clash_agents
 import clash_inputs
 import clash_sarif
 import context_clash_review as review
@@ -167,6 +168,90 @@ class SarifTests(Project):
         self.assertEqual(code, 2)
         self.assertNotIn(str(self.root), err)
 
+    def test_a_file_with_part_of_the_findings_is_refused(self):
+        self.conflict()
+        new = {"--sarif": self.root / "new.sarif", "--gitlab": self.root / "new.json"}
+        for option, path in new.items():
+            for part in (("--changed-since", "HEAD"), ("--changed-since=HEAD",), ("--changed", "HEAD"), ("--c", "HEAD"),
+                         ("--c=HEAD",), ("--review-since", "HEAD", "--semantic", "x"), ("--rev=HEAD",),
+                         ("--related-since", "HEAD"), ("--rel", "HEAD")):
+                for args in ((self.root, option, path, *part), (*part, option, path, self.root),
+                             (*part, f"{option}={path}", self.root)):
+                    with self.subTest(args=args[1:]), patch.object(review, "main", side_effect=AssertionError):
+                        code, out, err = self.run_cli(*args)
+                        self.assertEqual((code, out), (2, ""))
+                        self.assertIn("makes the other alerts look closed when it is uploaded", err)
+                        self.assertFalse(path.exists())
+        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        self.assertIn("refused with `--changed-since`, `--review-since` and `--related-since`, because", text)
+
+    def test_the_file_says_for_which_agents_it_was_made(self):
+        self.conflict()
+        self.put("apps/.clinerules/a.md", "Be brief.\n")
+        expected = {(): ("none named", ""), ("--agents", "all"): ("all", "agents=all/"),
+                    ("--agents", "Cline, claude-code"): ("claude,cline", "agents=claude,cline/"),
+                    ("--agents", "cline"): ("cline", "agents=cline/")}
+        for args, (agents, last) in expected.items():
+            code = 2 if agents == "cline" else 0
+            run = self.scan(*args, code=code)
+            self.assertEqual((run["properties"]["agents"], run["automationDetails"]["id"]),
+                             (agents, "context-clash/" + last))
+            run = self.scan(*args, "--path-prefix", "apps/agents=x", code=code)
+            self.assertEqual(run["automationDetails"]["id"], "context-clash/apps/agents%3Dx/" + last)
+        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        for word in ("`none named`", "`context-clash/agents=claude,cline/`"):
+            self.assertIn(word, text)
+        self.assertNotIn("category: ", text)
+
+    def test_the_root_only_note_names_its_agent(self):
+        self.put("AGENTS.md", "Be brief.\n")
+        for path in ("apps/.kiro/steering/a.md", "apps/.clinerules/a.md"):
+            self.put(path, "Be brief.\n")
+        notices = self.scan()["invocations"][0]["toolExecutionNotifications"]
+        self.assertEqual({(n["message"]["text"].partition(" reads this kind")[0],
+                           n["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]) for n in notices},
+                         {("Guide coverage. Kiro", "apps/.kiro/steering/a.md"),
+                          ("Guide coverage. Cline", "apps/.clinerules/a.md")})
+
+    @unittest.skipUnless(os.name == "posix", "The job line is for a POSIX shell")
+    def test_the_gitlab_job_line(self):
+        """Run the line of the guide. The report stays when the gate stops the job, and only then or on success."""
+        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        job = text.split("## GitLab job")[1].split("```yaml\n")[1].split("```")[0]
+        line = re.search(r"(?m)^    - (python3 .*)$", job)[1]
+        self.assertIn('"$CONTEXT_CLASH_DIR/clash_options.py" . ', line)
+        self.assertRegex(job, r"(?m)^    CONTEXT_CLASH_DIR: /")
+        self.assertIn("--fail-on strong", line)
+        self.assertIn("**outside the project**", text)
+        for name, texts, code, kept in (("strong", ("Run `npm ci`.\n", "Never run `npm ci`.\n"), 1, True),
+                                        ("none", ("Be brief.\n", "Be brief.\n"), 0, True),
+                                        ("one", ("Be brief.\n",), 2, False),
+                                        ("partial", ("Run `npm ci`.\n", "\0"), 2, False)):
+            with self.subTest(name=name):
+                for guide, content in zip(("AGENTS.md", "CLAUDE.md"), texts):
+                    self.put(f"{name}/{guide}", content)
+                env = dict(os.environ, CONTEXT_CLASH_DIR=str(ROOT), PYTHONDONTWRITEBYTECODE="1", PY=sys.executable)
+                result = subprocess.run(["sh", "-e", "-c", line.replace("python3", '"$PY"', 1)], env=env, text=True,
+                                        cwd=str(self.root / name), capture_output=True, timeout=60, check=False)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn(f"Guides read: {1 if name in ('one', 'partial') else 2}.", result.stdout)
+                self.assertEqual((self.root / name / "context-clash.json").exists(), kept)
+
+    def test_a_linked_guide_and_the_import_that_avoids_it(self):
+        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        self.assertIn("**Use a gate only in repositories with at least two guides.**", text)
+        self.assertIn("**A `CLAUDE.md` that is a symbolic link makes the scan incomplete.**", text)
+        self.put("AGENTS.md", "Use Node.js 20.\n")
+        self.put(".clinerules/a.md", "Use Node.js 18.\n")
+        self.put("CLAUDE.md", "@AGENTS.md\n")
+        self.assertEqual(self.scan()["properties"]["status"], "complete")
+        (self.root / "CLAUDE.md").unlink()
+        try:
+            os.symlink("AGENTS.md", str(self.root / "CLAUDE.md"))
+        except (OSError, NotImplementedError):
+            self.skipTest("This account cannot create symbolic links")
+        self.assertEqual(self.scan(code=2)["properties"]["status"], "incomplete")
+
     def test_gate_and_file_work_together(self):
         self.conflict()
         self.assertEqual(len(self.scan("--fail-on", "strong", code=1)["results"]), 2)
@@ -217,6 +302,30 @@ class ActionSarifTests(Project):
         self.review(CLASH_AGENTS="nobody\n", code=2)
         self.assertIn("Invalid agents value", self.log)
         self.assertNotIn("nobody", self.shared)
+
+    def test_the_summary_and_the_file_name_the_agents(self):
+        self.guides()
+        self.put("apps/.kiro/steering/a.md", "Be brief.\n", root=self.workspace)
+        line = "\nAgents in this review: `%s`.\n"
+        for number, (agents, shown, gate, code) in enumerate((
+                ("", None, "never", 0), ("all", "all", "strong", 1), ("Kiro,openai-codex", "codex,kiro", "never", 0),
+                ("kiro", "kiro", "strong", 2))):
+            with self.subTest(agents=agents):
+                self.review(f"{number}.sarif", code, CLASH_AGENTS=agents, CLASH_FAIL_ON=gate)
+                text = (self.root / "GITHUB_STEP_SUMMARY").read_text(encoding="utf-8")
+                self.assertTrue(text.startswith("## Context Clash\n"))
+                self.assertEqual(text.count("Agents in this review"), int(shown is not None))
+                if shown:
+                    self.assertTrue(text.endswith(line % shown))
+                    self.assertIn("| `apps/.kiro/steering/a.md` | Kiro reads this kind of guide from the project root "
+                                  "only. |", text)
+                run = json.loads((self.workspace / f"{number}.sarif").read_text(encoding="utf-8"))["runs"][0]
+                self.assertEqual(run["properties"]["agents"], shown or "none named")
+                self.assertEqual(run["automationDetails"]["id"],
+                                 "context-clash/" + (f"agents={shown}/" if shown else ""))
+        # A run that is refused has no summary, so it gets no line either.
+        self.review("0.sarif", 2, CLASH_AGENTS="kiro")
+        self.assertNotIn("Agents in this review", self.shared)
 
     def test_one_agent_does_not_stop_on_a_guide_that_it_leaves_out(self):
         run, never = f"Run `npm run {MARKER}`.\n", f"Never run `npm run {MARKER}`.\n"
@@ -426,6 +535,114 @@ class BatchTests(Project):
         self.assertIn("codex", data[0]["files"][1]["agents"])
         rows = scan("c", "--agents", "codex")[1].decode("utf-8").splitlines()
         self.assertEqual(json.loads(rows[0])["guides"], 1)
+
+    def table(self, *folders, code=0, name="t", out=None):
+        """Run the example and return the output and the rows."""
+        main = runpy.run_path(str(ROOT / "examples/scan_checkouts.py"))["main"]
+        table, lines = (out or self.root) / (name + ".csv"), (out or self.root) / (name + ".jsonl")
+        found = self.run_cli(*folders, "--csv", table, "--jsonl", lines, run=main)
+        self.assertEqual(found[0], code, found)
+        self.assertEqual((table.exists(), lines.exists()), (code == 0, code == 0))
+        rows = list(csv.DictReader(table.read_text(encoding="utf-8").splitlines())) if code == 0 else []
+        return found[1] + found[2], rows
+
+    def test_output_folders_are_checked_before_the_scan(self):
+        self.put("one/AGENTS.md")
+        main = runpy.run_path(str(ROOT / "examples/scan_checkouts.py"))["main"]
+        good, bad = self.root / "ok.csv", self.root / "nodir/t.jsonl"
+        for args, option in ((("--csv", self.root / "nodir/t.csv", "--jsonl", self.root / "g.jsonl"), "--csv"),
+                             (("--csv", good, "--jsonl", bad), "--jsonl"),
+                             (("--csv", good, "--jsonl", self.root / "one/AGENTS.md/t.jsonl"), "--jsonl"),
+                             (("--csv", good, "--jsonl", self.root / ("x" * 400)), "cannot be created")):
+            with self.subTest(option=option), patch.object(clash_inputs, "load_project", side_effect=AssertionError):
+                code, out, err = self.run_cli(self.root / "one", *args, run=main)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(option, err)
+                self.assertNotIn(str(self.root), err)
+                self.assertFalse(good.exists())
+        # A folder that goes away during the scan leaves no file behind, so the same command works later.
+        (self.root / "out").mkdir()
+        known = clash_agents._load
+
+        def load(*args):
+            (self.root / "out").rmdir()
+            return known(*args)
+
+        args = (self.root / "one", "--csv", good, "--jsonl", self.root / "out/t.jsonl")
+        with patch.object(clash_agents, "_load", load):
+            code, _, err = self.run_cli(*args, run=main)
+        self.assertEqual((code, good.exists()), (2, False), err)
+        self.assertIn("No file was left.", err)
+        (self.root / "out").mkdir()
+        self.assertEqual(self.run_cli(*args, run=main)[0], 0)
+
+    def test_repeated_folder_names_get_the_folder_above(self):
+        for name in ("a/one", "b/one", "x/c/one", "y/c/one", "a/two"):
+            self.put(name + "/AGENTS.md")
+        _, rows = self.table(*(self.root / n for n in ("a/one", "b/one", "a/two")))
+        self.assertEqual([r["checkout"] for r in rows], ["a/one", "b/one", "two"])
+        _, rows = self.table(*(self.root / n for n in ("x/c/one", "a/one", "y/c/one")), name="u")
+        self.assertEqual([r["checkout"] for r in rows], ["x/c/one", "a/one", "y/c/one"])
+        text, _ = self.table(self.root / "a/one", self.root / "b/one", self.root / "a/../a/one", name="v", code=2)
+        self.assertIn("Checkout 3 is the same folder as checkout 1.", text)
+        text, _ = self.table(self.root / "a/one", self.root / "bad\x1bname", name="v", code=2)
+        self.assertIn("Checkout 2 needs a folder name of printable characters.", text)
+        self.assertNotIn("\x1b", text)
+
+    def test_the_last_line_counts_every_status(self):
+        self.put("full/AGENTS.md")
+        self.put("full/CLAUDE.md")
+        self.put("single/AGENTS.md")
+        self.put("partial/AGENTS.md", "\0")
+        text, _ = self.table(self.root / "nosuch", self.root / "full")
+        self.assertEqual(text, "Scanned 2 checkouts. Complete: 1. Unreadable: 1.\n")
+        text, _ = self.table(*(self.root / n for n in ("nosuch", "full", "single", "partial")), name="u")
+        self.assertEqual(text, "Scanned 4 checkouts. Complete: 1. Incomplete: 1. No comparable pairs: 1. "
+                               "Unreadable: 1.\n")
+        text, _ = self.table(self.root / "single", name="v")
+        self.assertEqual(text, "Scanned 1 checkouts. Complete: 0. No comparable pairs: 1.\n")
+
+    def test_the_commit_of_each_checkout(self):
+        def git(folder, *args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                                   "commit.gpgsign=false", *args], cwd=str(self.root / folder), check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def state(folder):
+            base = self.root / folder / ".git"
+            return {str(p): (p.stat().st_mtime_ns, p.stat().st_size) for p in [base, *base.rglob("*")]}
+
+        for name in ("here", "detached", "fresh", "plain"):
+            self.put(name + "/AGENTS.md")
+        self.put("here/apps/web/AGENTS.md")
+        for name in ("here", "detached", "fresh"):
+            git(name, "init", "-q")
+        for name in ("here", "detached"):
+            for text in ("one", "two"):
+                self.put(name + "/AGENTS.md", text + "\n")
+                git(name, "add", "-A")
+                git(name, "commit", "-qm", text)
+        first = git("detached", "rev-parse", "HEAD~1")
+        git("detached", "checkout", "-q", first)
+        self.put("here/AGENTS.md", "not committed\n")
+        names = ("here", "detached", "fresh", "plain", "here/apps/web", "nosuch")
+        before = {name: state(name) for name in names[:3]}
+        with patch.dict(os.environ, {"GIT_DIR": str(self.root / "here/.git")}):
+            _, rows = self.table(*(self.root / name for name in names))
+        self.assertEqual({name: state(name) for name in names[:3]}, before)
+        self.assertEqual([row["commit"] for row in rows], [git("here", "rev-parse", "HEAD"), first, "", "", "", ""])
+        self.assertEqual(list(rows[0])[:2], ["checkout", "commit"])
+
+    def test_the_guide_defines_every_column(self):
+        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8").split("## Many checkouts in one table")[1]
+        columns = runpy.run_path(str(ROOT / "examples/scan_checkouts.py"))["COLUMNS"]
+        self.assertIn("\n" + ",".join(columns) + "\n", text)
+        bullets = "\n".join(line for line in text.splitlines() if line.startswith("- "))
+        for name in columns:
+            self.assertIn(f"`{name}`", bullets)
+        for word in ("`complete`", "`incomplete`", "`no-comparable-pairs`", "`unreadable`", "for each pair of guides",
+                     "A candidate is not a conflict yet.", "note the commit of the Context Clash checkout"):
+            self.assertIn(word, bullets)
 
     def test_digest_of_the_package_files(self):
         main = runpy.run_path(str(ROOT / "examples/scan_checkouts.py"))["main"]
