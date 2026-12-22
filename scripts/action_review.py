@@ -12,7 +12,9 @@ from pathlib import Path
 ACTION = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ACTION))
 
+from clash_agents import parse_agents, reading
 from clash_inputs import _check_links, load_project
+from clash_sarif import NOTES, sarif_log, workspace_target, write_json
 from context_clash_review import scan_documents
 from scripts.action_evidence import EvidenceUnavailable, observations
 
@@ -25,6 +27,7 @@ COVERAGE_GUIDANCE = {
     "claude-import-unresolved": "An import could not be traced. Check `/memory` in Claude Code.",
     "codex-no-auto-load": "Codex does not load CLAUDE.md by default. Check whether shared rules belong in AGENTS.md.",
 }
+COVERAGE_GUIDANCE.update((kind, text) for kind, text in NOTES.items() if kind.startswith("agent-"))
 
 
 def reference(evidence):
@@ -261,8 +264,21 @@ def main():
         print("Cannot compare checkouts. Set both base-path and project-path to distinct, "
               "existing workspace directories without links, or leave both empty.", file=sys.stderr)
         return 2
+    sarif = os.environ.get("CLASH_SARIF_FILE", "")
+    if sarif:
+        try:
+            if base is not None:
+                raise ValueError("a filtered review would close findings that still exist")
+            sarif = workspace_target(workspace, sarif)
+        except (OSError, ValueError):
+            print("Cannot create the SARIF file. Set sarif-file to a new .sarif file in an existing workspace "
+                  "directory without links, and leave base-path and project-path empty.", file=sys.stderr)
+            return 2
     documents, skipped = load_project(project)
     report = scan_documents(documents, skipped, root=project)
+    if sarif and report["status"] != "incomplete":
+        # Uploading a partial file could close alerts whose findings still exist.
+        write_json(sarif, sarif_log(report, withhold=True))
     extra = compare_snapshots(report, documents, base, project) if base is not None else {}
     candidates = report["candidates"]
     counts = {
@@ -297,9 +313,23 @@ def main():
     return 0
 
 
+def run():
+    """Read the five original families, or the agents that the workflow asks for."""
+    agents = os.environ.get("CLASH_AGENTS", "")
+    if not agents:
+        return main()
+    try:
+        selected = parse_agents(agents)
+    except ValueError:
+        print("Invalid agents value. Choose all, or names from --list-agents such as cline,codex.", file=sys.stderr)
+        return 2
+    with reading(selected):
+        return main()
+
+
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        sys.exit(run())
     except Exception:  # noqa: BLE001 - input errors can quote private paths and guide text.
         print("Context Clash could not finish. Check the checkout and runner files, then retry locally.",
               file=sys.stderr)

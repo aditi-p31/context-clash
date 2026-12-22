@@ -1,0 +1,276 @@
+"""Write findings for code scanning (SARIF 2.1.0) and GitLab Code Quality, without guide text.
+
+The scanner's reasons and checks can repeat commands, names and values from the
+guides. This module never copies them. It has one fixed title and one fixed
+check for each rule. Quoted lines appear only on request.
+"""
+
+import hashlib
+import json
+import os
+import re
+from collections import Counter
+from urllib.parse import quote
+
+from clash_inputs import _check_links
+
+HOME = "https://github.com/aditi-p31/context-clash"
+SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
+# A finding asks a person to compare two lines. It is never an "error", which
+# SARIF keeps for a serious problem. "warning" is a direct match of two lines.
+LEVELS = {"strong": "warning", "review": "note", "semantic": "note", "related": "note"}
+SEVERITIES = {"strong": "minor", "review": "info", "semantic": "info", "related": "info"}
+RULES = {
+    "artifact-update": ("Directions about updating generated files may differ",
+                        "Confirm who may regenerate these files and under which conditions."),
+    "branch-base": ("Different starting branches", "Check the target branch of the intended pull request."),
+    "branch-policy": ("Stay on the branch or start a new one", "Check the default when no branch is named."),
+    "command-polarity": ("One guide uses a command that the other forbids",
+                         "Check that both lines govern the same task and working directory."),
+    "command-replaced": ("One guide replaces a command that the other still uses",
+                         "Check the replacement and which workflow each guide covers."),
+    "destination": ("Different places for the same kind of file",
+                    "Check existing definitions, module boundaries and exports."),
+    "edit-contrast": ("An edited line may disagree with another guide",
+                      "Check the actor, the conditions and the exceptions in both lines."),
+    "exclusive-output": ("Different exclusive destinations for one output",
+                         "Check that both guides mean the same output, workflow and working directory."),
+    "exclusive-package-manager": ("Different package managers",
+                                  "Check the packageManager field, the lockfile and the package boundaries."),
+    "file-type": ("A request to commit files overlaps a tracking restriction",
+                  "Check the ignore rules and whether this file type has an exception."),
+    "final-image": ("Different final container images", "Check the last build stage and the deployment target."),
+    "git-action": ("A Git command meets a restriction on that action",
+                   "Verify who can perform this action and whether an exception applies."),
+    "http-response": ("Different success codes for an API response",
+                      "Check the endpoint, the method and the API contract."),
+    "import-policy": ("One guide restricts an import that the other asks for",
+                      "Check the module boundary and the import rules of the linter."),
+    "locale-format": ("Different formats for locale files", "Check which catalog each guide describes."),
+    "merge-policy": ("One guide requires a merge method that the other forbids",
+                     "Check merge settings and exceptions for the target branch."),
+    "naming-prefix": ("Different naming prefixes",
+                      "Check whether this component or library has an explicit exception."),
+    "package-ban": ("One guide prohibits a package manager that the other names",
+                    "Verify the package scope, the installation command and the lockfile."),
+    "protected-edit": ("A requested edit overlaps a protected path",
+                       "Check whether to edit the source or regenerate the file instead."),
+    "protected-object": ("A requested edit overlaps a protection rule",
+                         "Check whether the protected files have an exception for this task."),
+    "protected-tracking": ("One guide asks to track a path that the other keeps out of commits",
+                           "Check version-control policy and whether this path is explicitly exempt."),
+    "python-environment": ("Different Python setup steps", "Check which file the install command should use."),
+    "related-prose": ("Two related passages", "Compare the subject, conditions and exceptions."),
+    "runtime-version": ("Different runtime versions",
+                        "Compare the runtime pin with the build configuration and the CI matrix."),
+    "script-name": ("Different script names for a similar task",
+                    "Compare the package scripts, working directories and lifecycle hooks."),
+    "semantic-contrast": ("Two passages may contradict each other",
+                          "Check the actor, the conditions and the exceptions in both lines."),
+    "task-runner": ("Different task runners",
+                    "Check which task runners exist and whether one delegates to the other."),
+    "tenant-filter": ("Different tenant filter rules", "Check the query scope and the data that each guide covers."),
+    "test-environment": ("Different settings for the same test job",
+                         "Check the intended test job, matrix entries and environment overrides."),
+    "toolchain": ("Different tools for the same purpose",
+                  "Check whether these serve separate components, suites or migration stages."),
+    "validation-policy": ("Different rules about a resource during validation",
+                          "Compare the test conditions and check whether both workflows may use the resource."),
+    "writing-language": ("Different languages for the same kind of text",
+                         "Check which text each guide covers."),
+}
+OTHER = ("Two guides may disagree", "Read both lines and check their scope.")
+NOTES = {
+    "nextjs-generated": "Next.js can rewrite this block. Keep project rules outside its markers.",
+    "nextjs-marker": "Inspect the Next.js opening and closing markers before editing this section.",
+    "claude-no-import": "No import of AGENTS.md was found. Check shared rules with /memory in Claude Code.",
+    "claude-import-unresolved": "An import could not be traced. Check /memory in Claude Code.",
+    "codex-no-auto-load": "Codex does not load CLAUDE.md by default. Check whether shared rules belong in AGENTS.md.",
+    "agent-first-match": "One agent prefers one guide in this folder over another. Check which guide it loads.",
+    "agent-link-skipped": "A link can lead to a guide that was not read. The scan follows no links.",
+    "agent-root-only": "One agent reads this kind of guide from the project root only.",
+    "agent-rule-discarded": "One agent drops this rule file because its front matter has no known trigger.",
+}
+ADVICE = ("This is a candidate for review. Both lines can be right for different tasks. "
+          "A scan without this result does not show that the guides agree.")
+
+
+def simple_path(path):
+    """The Action's rule for paths that it may show."""
+    return bool(re.fullmatch(r"[a-zA-Z0-9_./ -]{1,180}", path)) and not path.startswith("/") \
+        and ".." not in path.split("/")
+
+
+def check_prefix(value):
+    """Accept the scanned folder's place in the repository, such as apps/web."""
+    value = value.strip("/") if value not in {"", "."} else ""
+    if value and (not value.isprintable() or "\\" in value or ":" in value
+                  or any(part in {"", ".", ".."} for part in value.split("/"))):
+        raise ValueError("Give --path-prefix as a folder inside the repository, such as apps/web.")
+    return value
+
+
+def _join(prefix, path):
+    return prefix + "/" + path if prefix else path
+
+
+def fingerprints(candidates, prefix=""):
+    """Identify findings by rule, both guide paths and their order in those guides.
+
+    Nothing here comes from guide text, not even as a hash. A short line could
+    be guessed from its hash.
+    """
+    groups = {}
+    for index, item in enumerate(candidates):
+        a, b = item["evidence"]
+        groups.setdefault((item["rule"], _join(prefix, a["path"]), _join(prefix, b["path"])), []).append(
+            (a["line"], b["line"], index))
+    result = [""] * len(candidates)
+    for key, members in groups.items():
+        digest = hashlib.sha256("\0".join(("context-clash/v1", *key)).encode("utf-8", "surrogatepass")).hexdigest()
+        for number, (_, _, index) in enumerate(sorted(members), 1):
+            result[index] = f"{digest[:32]}:{number}"
+    return result
+
+
+def _location(path, prefix, line=None, text=None):
+    place = {"artifactLocation": {"uri": quote(_join(prefix, path).encode("utf-8", "surrogateescape"), safe="/"),
+                                  "uriBaseId": "%SRCROOT%"}}
+    if line:
+        place["region"] = {"startLine": line}
+        if text is not None:
+            place["region"]["snippet"] = {"text": text}
+    return {"physicalLocation": place}
+
+
+def _escape(text):
+    # Square brackets start a link in a SARIF message. Braces start an argument.
+    return re.sub(r"([\\\[\]])", r"\\\1", text).replace("{", "{{").replace("}", "}}")
+
+
+def sarif_log(report, *, prefix="", include_text=False, withhold=False):
+    """Build the log. With withhold, leave out every path that the Action would not show."""
+    from context_clash_review import VERSION
+
+    def shown(path):
+        return not withhold or simple_path(_join(prefix, path))
+
+    names = sorted(RULES)
+    results, hidden = [], 0
+    prints = fingerprints(report["candidates"], prefix)
+    for item, fingerprint in zip(report["candidates"], prints):
+        a, b = item["evidence"]
+        if not shown(a["path"]):
+            hidden += 1
+            continue
+        title, check = RULES.get(item["rule"], OTHER)
+        first = f"{_join(prefix, a['path'])}:{a['line']}"
+        second = f"{_join(prefix, b['path'])}:{b['line']}"
+        other = f"[{_escape(second)}](1)" if shown(b["path"]) else "a guide whose path is withheld"
+        result = {
+            "ruleId": item["rule"], "level": LEVELS.get(item["confidence"], "note"),
+            "message": {"text": f"{title} ({item['rule']}, {item['confidence']}). "
+                                f"Compare {_escape(first)} with {other}. {check}"},
+            "locations": [_location(a["path"], prefix, a["line"], a["text"] if include_text else None)],
+            "partialFingerprints": {"primaryLocationLineHash": fingerprint},
+            "properties": {"confidence": item["confidence"]},
+        }
+        if item["rule"] in RULES:
+            result["ruleIndex"] = names.index(item["rule"])
+        if shown(b["path"]):
+            related = _location(b["path"], prefix, b["line"], b["text"] if include_text else None)
+            result["relatedLocations"] = [dict(related, id=1, message={"text": "The other guide"})]
+        results.append(result)
+
+    notices = []
+    for note in report.get("coverage_notes", ()):
+        notice = {"descriptor": {"id": "coverage/" + note["kind"]}, "level": "note",
+                  "message": {"text": "Guide coverage. " + NOTES.get(note["kind"], "Review this guide locally.")}}
+        if shown(note["path"]):
+            notice["locations"] = [_location(note["path"], prefix, note.get("line"))]
+        notices.append(notice)
+    for entry in report["skipped"]:
+        notice = {"descriptor": {"id": "scan/limitation"}, "level": "warning",
+                  "message": {"text": "Part of the project was not reviewed. Run a private local scan for the reason."}}
+        if entry["path"] != "." and entry["path"].isprintable() and shown(entry["path"]):
+            notice["locations"] = [_location(entry["path"], prefix)]
+        notices.append(notice)
+    if hidden:
+        notices.append({"descriptor": {"id": "scan/withheld"}, "level": "warning",
+                        "message": {"text": f"{hidden} findings are not listed because their paths are withheld."}})
+
+    described = {"coverage/" + kind: text for kind, text in NOTES.items()}
+    described.update({"scan/limitation": "Part of the project was not reviewed.",
+                      "scan/withheld": "A finding was left out because its path is withheld."})
+    return {
+        "$schema": SCHEMA, "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "Context Clash", "version": VERSION, "informationUri": HOME,
+                "rules": [{"id": name, "name": name, "shortDescription": {"text": RULES[name][0] + "."},
+                           "fullDescription": {"text": RULES[name][0] + ". " + ADVICE},
+                           "help": {"text": RULES[name][1] + " " + ADVICE},
+                           "defaultConfiguration": {"level": "note"},
+                           "properties": {"tags": ["agent-instructions"]}} for name in names],
+                "notifications": [{"id": name, "shortDescription": {"text": described[name]}}
+                                  for name in sorted(described)],
+            }},
+            "automationDetails": {"id": "context-clash/" + (quote(prefix) + "/" if prefix else "")},
+            # A partial scan can miss findings, so it must not look like a clean run.
+            "invocations": [{"executionSuccessful": report["status"] != "incomplete",
+                             "toolExecutionNotifications": notices}],
+            "originalUriBaseIds": {"%SRCROOT%": {"description": {"text": "The root of the repository."}}},
+            "results": results,
+            "properties": {"status": report["status"], "guides": len(report["files"]),
+                           "pairs": report["pairs_reviewed"]},
+        }],
+    }
+
+
+def gitlab_report(report, *, prefix=""):
+    """Build the JSON array that GitLab reads as a Code Quality report."""
+    rows = []
+    for item, fingerprint in zip(report["candidates"], fingerprints(report["candidates"], prefix)):
+        a, b = item["evidence"]
+        title, check = RULES.get(item["rule"], OTHER)
+        rows.append({
+            "description": f"{title}. Compare with {_join(prefix, b['path'])}:{b['line']}. {check}",
+            "check_name": "context-clash/" + item["rule"], "fingerprint": fingerprint,
+            "severity": SEVERITIES.get(item["confidence"], "info"),
+            "location": {"path": _join(prefix, a["path"]), "lines": {"begin": a["line"]}},
+        })
+    return rows
+
+
+def check_target(path, suffix):
+    """Refuse a wrong ending or an existing file before the scan starts."""
+    if path.suffix.lower() != suffix:
+        raise ValueError(f"Choose a new {suffix} file for this report.")
+    if os.path.lexists(str(path)):
+        raise ValueError(f"The {suffix} report exists already. Choose a new file.")
+
+
+def write_json(path, data):
+    """Create a new UTF-8 file with LF line ends that only its owner can read on POSIX."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(str(path), flags, 0o600), "w", encoding="utf-8", newline="\n") as stream:
+        json.dump(data, stream, indent=2)
+        stream.write("\n")
+
+
+def summary(rules):
+    """Count rule names for tables."""
+    return dict(sorted(Counter(rules).items()))
+
+
+def workspace_target(workspace, value):
+    """Check the Action's output path. It is a new .sarif file inside the workspace."""
+    parts = value.split("/")
+    if (len(value) > 180 or not value.endswith(".sarif")
+            or not all(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", part) for part in parts)):
+        raise ValueError("invalid SARIF path")
+    target = workspace.joinpath(*parts)
+    _check_links(target)
+    if not target.parent.is_dir() or os.path.lexists(str(target)):
+        raise ValueError("invalid SARIF path")
+    return target

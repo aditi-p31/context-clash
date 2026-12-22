@@ -64,6 +64,19 @@ For an immutable pin, replace `v0.4.0` with the full commit SHA you verified in 
 
 Keep the action and the project checkout separate. Avoid `uses: ./`, which would load action code from the pull request. Keep this job on `pull_request`, avoid `pull_request_target`, and leave out secrets, installs and project build steps.
 
+## Read more agents and write a SARIF file
+
+This source preview has two more inputs. Both are empty by default, and the v0.4.0 tag does not have them. They were tested as local runs of the Action's script and not on GitHub.
+
+- `agents` reads the guides of more coding agents. Use `all`, or a list such as `cline,codex`. If it is empty, the Action reads the same files as before. See [which agent reads which guide](agent-files.md). More guides can bring new findings, so a `fail-on` setting can stop a job that passed before.
+- `sarif-file` creates a file for code scanning. See [the code scanning guide](sarif.md).
+
+To get the same findings locally, run the command with the same list from a Context Clash checkout. `context_clash_review.py` does not read the added files.
+
+```sh
+python3 -B clash_options.py /path/to/project --agents all --fail-on strong
+```
+
 ## Compare two snapshots
 
 Try a local comparison on Linux or macOS with Python 3.9+ from this checkout.

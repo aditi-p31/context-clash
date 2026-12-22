@@ -15,6 +15,14 @@ inputs:
     description: "Use never for advisory review, strong for direct matches or any for all conflict candidates."
     required: false
     default: never
+  agents:
+    description: "Read the guides of more agents. Use all, or a list such as cline,codex. Empty reads the original five families."
+    required: false
+    default: ""
+  sarif-file:
+    description: "Create this new .sarif file in the workspace, without guide text, for a later upload step. Full scan only."
+    required: false
+    default: ""
 
 outputs:
   comparison:
@@ -89,4 +97,6 @@ runs:
         CLASH_PROJECT_PATH: ${{ inputs.project-path }}
         CLASH_BASE_PATH: ${{ inputs.base-path }}
         CLASH_FAIL_ON: ${{ inputs.fail-on }}
+        CLASH_AGENTS: ${{ inputs.agents }}
+        CLASH_SARIF_FILE: ${{ inputs.sarif-file }}
       run: python3 -I -S -B "$GITHUB_ACTION_PATH/scripts/action_review.py"
