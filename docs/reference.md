@@ -6,13 +6,13 @@ Every option, rule and limit. New here? Start with the [front page](../README.md
 
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
-- **Check a package change.** Switch between **Missing**, **Alias** and **Hook** in the browser. Then [replay the three cases offline](action.md#replay-a-package-change-offline) to see which checks would block a pull request. The [original interactive example](https://aditi-p31.github.io/context-clash/demo.html) shows the two guides together.
+- **Check a package change.** Switch between **Missing**, **Alias** and **Hook** in the browser. Then [replay the three cases offline](action-details.md#replay-a-package-change-offline) to see which checks would block a pull request. The [original interactive example](https://aditi-p31.github.io/context-clash/demo.html) shows the two guides together.
 - **Review a project** with the [offline checker](../downloads/v0.4.0/context-clash-review.pyz) or [download an example report](../downloads/v0.4.0/context-clash-demo.html).
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
 - **Add it to a team workflow** with the [GitHub Action](action.md) or [pre-commit hook](install.md#optional-pre-commit-hook). Both are advisory by default. The hook reports counts and status. Action summaries can reveal relative paths. Run the full CLI privately because it can print guide text.
 - **Try the [0.4.1.dev6 advisory preview](../downloads/v0.4.1.dev6/context-clash-review.pyz)** for test settings and exclusive file destinations. It can catch instructions that send the same named report to two different files. Inspect the scope and intent manually. A clean result can miss other conflicts.
-- **Focus on a pull request** with [two snapshots](action.md#compare-two-snapshots). The unreleased Action option checks each disagreement within a rule, hides unchanged evidence and flags lost guide coverage. Try `python3 examples/compare_snapshots.py --grouped` locally.
+- **Focus on a pull request** with [two snapshots](compare-snapshots.md). The unreleased Action option checks each disagreement within a rule, hides unchanged evidence and flags lost guide coverage. Try `python3 examples/compare_snapshots.py --grouped` locally.
 - **Evaluate a detector** with the [interactive scorecard](https://aditi-p31.github.io/context-clash/). Compare your predictions against three published baselines on 149 held-out file pairs. The CSV stays in your browser.
 
 In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independently reviewed 241 pairs of coding-agent instructions across 128 repositories. The study estimates that roughly one in five eligible repositories has a cross-tool conflict. These new rules were developed after the study.
@@ -30,6 +30,12 @@ python3 context-clash-review.pyz /path/to/project --html review.html
 ```
 
 Open `review.html`. Select a finding, read both source lines, then check whether the same person or tool must follow both instructions under the same conditions. A repository may require separate test commands for mobile and server code. If both commands apply to the same task, check whether they are aliases or whether one guide is stale.
+
+### Pre-commit hook details
+
+The [hook](install.md#optional-pre-commit-hook) has its own environment and works without a separate CLI installation. A matching guide or `package.json` triggers one project scan. This lets the hook compare an edit with unchanged guides and notice when a package script changes. It reads the working tree visible to the hook, including recognized untracked and ignored guides. If no path matches, pre-commit skips the hook.
+
+The hook shows only status and counts. Anyone with access to the logs can see those counts. Coverage notes count generated sections and possible guide-loading issues separately from conflict candidates and scan limitations. All three are advisory, as is a lack of comparable pairs. An installation or execution error can stop the commit. A quiet review can still miss conflicts.
 
 ### Save a private review
 
@@ -162,9 +168,9 @@ Both point to `apps/web/package.json`. Simple relative directory changes accumul
 
 The check compares explicit inline assignments for the same named tests under matching headings and list introductions within one guide root. It recognizes selected values of `TZ`, `NODE_ENV`, `PYTHONHASHSEED`, `RUST_TEST_THREADS`, `OMP_NUM_THREADS`, `RAYON_NUM_THREADS`, `LANG` and `LC_ALL`. It skips ambiguous lists of values for one setting. Check for equivalent names such as `US/Eastern` and `America/New_York`. The reader can strip Markdown emphasis even within an assignment, so verify the quoted source. Conditions, shell scripts, paraphrases and differently named jobs can go undetected.
 
-Duplicate manifest keys, nonstandard constants such as `NaN` and non-string script values prevent alias confirmation. A full scan leaves a review candidate. A [two-snapshot comparison](action.md#compare-two-snapshots) marks a required invalid manifest as incomplete. If a package edit is the only change, use the two snapshots or scan the whole tree.
+Duplicate manifest keys, nonstandard constants such as `NaN` and non-string script values prevent alias confirmation. A full scan leaves a review candidate. A [two-snapshot comparison](compare-snapshots.md) marks a required invalid manifest as incomplete. If a package edit is the only change, use the two snapshots or scan the whole tree.
 
-Removing only the backticks around one assignment can hide the warning even if the conflict remains. [Recheck disappeared findings](action.md#compare-two-snapshots) against both original lines before closing an issue.
+Removing only the backticks around one assignment can hide the warning even if the conflict remains. [Recheck disappeared findings](compare-snapshots.md) against both original lines before closing an issue.
 
 ### Interpret the findings
 
@@ -216,7 +222,7 @@ The example should give AUROC **0.736** and average precision **0.275**. In the 
 
 ## Citation
 
-For findings about cross-tool conflicts, cite **Aditi Patodiya, “Context Clash: Prevalence and Limits of Lightweight Detectors for Cross-Tool Coding-Agent Instruction Conflicts,” accepted at ACM SAC 2027**. GitHub’s **Cite this repository** button offers the paper citation. [ACM DOI](https://doi.org/10.1145/3863959.3873216) · [Open preprint](https://arxiv.org/abs/2612.00485)
+For findings about cross-tool conflicts, cite **Aditi Patodiya, “Context Clash: Prevalence and Limits of Lightweight Detectors for Cross-Tool Coding-Agent Instruction Conflicts,” accepted at ACM SAC 2027**. GitHub’s **Cite this repository** button offers the paper citation. ACM DOI 10.1145/3863959.3873216 (opens when the proceedings are published) · [Open preprint](https://arxiv.org/abs/2612.00485)
 
 If you use this checker, cite **Aditi Patodiya (2026), Context Clash review tool** with the version or revision you ran. If you use the human labels, splits or frozen scores, cite the archived benchmark. The BibTeX file includes separate entries for all three. [Earlier v0.1.0 release](https://github.com/aditi-p31/context-clash/releases/tag/v0.1.0) · [Dataset DOI](https://doi.org/10.5281/zenodo.24599998) · [Copy BibTeX](../CITATIONS.bib)
 
