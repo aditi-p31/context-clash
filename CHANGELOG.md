@@ -1,12 +1,12 @@
 # Context Clash changes
 
-## 0.5.1.dev1 · Development preview
+## 0.5.1
 
 - Compare commands across named directories such as `tools/red` and `tools/blue`. An unclear location calls for review.
 - Show the scope of the hook and default Action. The starter workflow includes all supported agents in advisory mode.
 - Recheck exports with a new file name so an old report cannot be mistaken for a new scan.
 
-The [standalone preview](downloads/v0.5.1.dev1/context-clash-review.pyz) is separate from the published 0.5.0 package.
+Upgrade with `pip install -U context-clash` or download the [standalone checker](downloads/v0.5.1/context-clash-review.pyz).
 
 ## 0.5.0
 

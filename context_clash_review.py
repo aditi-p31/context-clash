@@ -21,7 +21,7 @@ from clash_inputs import (
 from clash_loading import loading_notes
 from clash_markdown import related_directories, scopes_overlap
 
-VERSION = "0.5.1.dev1"
+VERSION = "0.5.1"
 __all__ = ["MAX_BYTES", "VERSION", "discover_documents", "main", "review_edits", "review_pair", "scan_documents"]
 MAX_ALERTS = 2_000
 MAX_SEMANTIC_PAIRS = 128

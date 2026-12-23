@@ -14,7 +14,7 @@ Both examples run in temporary directories without GitHub access.
 - The first removes a package script alias while leaving all four guides untouched. The summary flags two UI test commands. A pre-existing Node.js disagreement and two unchanged coverage notes stay hidden.
 - The second keeps a Linux command example and adds a Windows requirement for the same command. The other guide already prohibits both. Expect one new strong finding at `AGENTS.md:6` and `CLAUDE.md:4`. The Linux example stays hidden.
 
-**Try an advisory comparison.** Save this example in your downstream project's `.github/workflows/context-clash.yml`. The [pinned comparison revision](https://github.com/aditi-p31/context-clash/tree/441d6d5bb9ba952139d00d9cfcf7a6735dd6015c) supports two paths and predates the exclusive-output and test-environment checks. Tag v0.4.0 supports the single-tree scan above.
+**Try an advisory comparison.** Save this example in your downstream project's `.github/workflows/context-clash.yml`. For an immutable pin, replace `v0.5.1` with the verified full commit SHA of the [release tag](https://github.com/aditi-p31/context-clash/tree/v0.5.1). The example checks all supported agents in both snapshots.
 
 ```yaml
 name: Review agent instruction changes
@@ -60,8 +60,9 @@ jobs:
 
       - name: Compare the two checkouts
         id: clash
-        uses: aditi-p31/context-clash@441d6d5bb9ba952139d00d9cfcf7a6735dd6015c
+        uses: aditi-p31/context-clash@v0.5.1
         with:
+          agents: all
           base-path: base
           project-path: proposed
           fail-on: never
@@ -96,7 +97,7 @@ For example, two root guides can name `npm run test:ui` and `npm run ui-test` wi
 
 Each named location has its own evidence. If both guides repeat the same commands in `./apps/admin` and `./apps/web`, an existing mismatch in the first package does not hide a new one in the second. Simple relative `cd` steps in a common shell block can also establish a location. Review complex shell commands yourself. A dynamic working directory can leave the same unresolved hint in both snapshots. The paired report counts such hints as unchanged.
 
-For example, both root guides may agree on `npm run test:ui` in `apps/admin`. In the web package one guide says “Run `cd apps/web && npm run test:ui`.” The other says “Run `npm run ui-test` in `apps/web`.” The source preview checks the web aliases separately. Deleting the web `ui-test` alias raises a review candidate. Deleting only the unused admin alias leaves this comparison quiet. If the guides live under different project roots, verify their working directories manually.
+For example, both root guides may agree on `npm run test:ui` in `apps/admin`. In the web package one guide says “Run `cd apps/web && npm run test:ui`.” The other says “Run `npm run ui-test` in `apps/web`.” The Action checks the web aliases separately. Deleting the web `ui-test` alias raises a review candidate. Deleting only the unused admin alias leaves this comparison quiet. If the guides live under different project roots, verify their working directories manually.
 
 Loading notes compare the affected guide paths and the kind of gap. Removing an import can expose a gap even when no new lines were added. Next.js sections compare their marked contents, so edits inside a block remain visible while simple line shifts disappear. Notes are always advisory. The Action uses no semantic models. For changed-line lookup on a trusted local checkout, see [edit review](reference.md#review-your-changes).
 
@@ -106,7 +107,7 @@ Loading notes compare the affected guide paths and the kind of gap. Removing an 
 | `unavailable` | At least one scan was incomplete. The summary shows all observed proposal findings. `status` is `incomplete`, strict modes fail and no unchanged or absent counts are emitted. |
 | Empty | Default full scan, or an action that did not produce a report. Check the step outcome before reading its outputs. |
 
-**Review quiet edits.** This source preview adds `edited_guides` for completed comparisons. Read the changes even if `candidates` is zero. It counts loaded guide paths added, removed or changed in decoded text. A rename can count twice. Line-ending changes can count. Unsupported files and package manifest edits do not count. An empty value means unavailable, including when using the earlier pinned revision. A zero count does not rule out a change in scope or behavior.
+**Review quiet edits.** The Action reports `edited_guides` for completed comparisons. Read the changes even if `candidates` is zero. It counts loaded guide paths added, removed or changed in decoded text. A rename can count twice. Line-ending changes can count. Unsupported files and package manifest edits do not count. An empty value means unavailable. A zero count does not rule out a change in scope or behavior.
 
 `files` and `pairs` describe the proposal. `base_status`, `base_files`, `base_pairs` and `base_skipped` describe the base. If `base_pairs` is zero, verify that the base checkout really has no applicable guides. Every proposal conflict will be reviewed. `lost_pairs` counts base pairs that disappeared, even when enough pairs remain for a complete scan. Review renamed guides and changes of scope. Lost pairs are advisory unless no proposal pair remains and a strict mode is selected.
 
@@ -118,7 +119,7 @@ Loading notes compare the affected guide paths and the kind of gap. Removing an 
 
 The shared summary omits prior evidence. Inspect the base and proposed instructions privately in the same revisions used by the job. Locate both lines and check the applicable headings, scripts and job overrides. If needed, run the scanner with `--format json` on each checkout separately. Keep these files private. Full scans group related findings, so check the actual diff even if a report shows only one example.
 
-**Check which edits have a partner.** The source preview also reports `unpaired_edits`. This counts added or modified guides with no eligible partner in the proposal, plus removed guides that had no partner in the base. A pair in another directory can keep a scan complete while a new guide in a sibling directory has no partner. An isolated guide that stays unchanged is outside this count. Directory scope or disjoint file patterns can explain the gap. Check which tools actually load the affected guide.
+**Check which edits have a partner.** The Action also reports `unpaired_edits`. This counts added or modified guides with no eligible partner in the proposal, plus removed guides that had no partner in the base. A pair in another directory can keep a scan complete while a new guide in a sibling directory has no partner. An isolated guide that stays unchanged is outside this count. Directory scope or disjoint file patterns can explain the gap. Check which tools actually load the affected guide.
 
 For example, adding `api/AGENTS.md` when only `web/AGENTS.md` and `web/CLAUDE.md` exist gives one edit, one unpaired edit and zero lost pairs. Moving the web pair as a unit can give four edited paths, zero unpaired edits and one lost pair. A move into an ignored directory can appear as a removal. A file present only in ignored directories is invisible. Review the actual change list as well. A pair only establishes eligibility for comparison, even when the two texts match.
 
@@ -126,7 +127,7 @@ For example, adding `api/AGENTS.md` when only `web/AGENTS.md` and `web/CLAUDE.md
 
 Changing a release guide's `applyTo` from `*.go` to `*.js` can replace its backend partner with a frontend guide while keeping the root guide. Both scans can report four pairs and zero new alerts. One pair still disappeared. Check `lost_pairs` even when the totals match.
 
-From a trusted scanner checkout, run `python3 -B context_clash_review.py "../base" --format json` and repeat for `"../proposal"`. Keep the output private because it can include paths and excerpts. For complete scans, find the edited guide in each report's `pairs` list and compare the other endpoint. Inspect both directories and file selectors. Cross-check the actual diff for ignored files. A listed pair means the scanner considered the guides eligible. Verify actual loading and agreement separately. The pinned Action reports counts and omits these pair lists.
+From a trusted scanner checkout, run `python3 -B context_clash_review.py "../base" --format json` and repeat for `"../proposal"`. Keep the output private because it can include paths and excerpts. For complete scans, find the edited guide in each report's `pairs` list and compare the other endpoint. Inspect both directories and file selectors. Cross-check the actual diff for ignored files. A listed pair means the scanner considered the guides eligible. Verify actual loading and agreement separately. The Action reports counts and omits these pair lists.
 
 ## Require comparable coverage in CI
 
@@ -149,7 +150,7 @@ The example above is advisory. To require both snapshots to have coverage, set `
 
 ## Optionally require every edited guide to have a partner
 
-The pinned Action above lacks `unpaired_edits`. Only use this stricter check with a reviewed revision exposing that output. Set `UNPAIRED` to `${{ steps.clash.outputs.unpaired_edits }}` alongside the four environment variables above. Replace the shell condition and its body with the following. Missing values also stop the check. This policy is separate from the advisory findings and the built-in conflict thresholds.
+Set `UNPAIRED` to `${{ steps.clash.outputs.unpaired_edits }}` alongside the four environment variables above. Replace the shell condition and its body with the following. Missing values also stop the check. This policy is separate from the advisory findings and the built-in conflict thresholds.
 
 ~~~bash
 if [[ "${COMPARISON:-}" != compared || "${BASE_SCAN:-}" != complete || "${PROPOSAL_SCAN:-}" != complete ||

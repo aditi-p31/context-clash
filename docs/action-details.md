@@ -59,13 +59,13 @@ jobs:
         with:
           persist-credentials: false
       - id: clash
-        uses: aditi-p31/context-clash@v0.5.0
+        uses: aditi-p31/context-clash@v0.5.1
 ```
 
 This example shows the default scope of five guide families. The [starter workflow](action.md)
 includes all supported agents with `agents: all`.
 
-For an immutable pin, replace `v0.5.0` with the full commit SHA you verified for the [Context Clash tag](https://github.com/aditi-p31/context-clash/tree/v0.5.0). GitHub explains [how to pin third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
+For an immutable pin, replace `v0.5.1` with the full commit SHA you verified for the [Context Clash tag](https://github.com/aditi-p31/context-clash/tree/v0.5.1). GitHub explains [how to pin third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
 
 Keep the action and the project checkout separate. Avoid `uses: ./`, which would load action code from the pull request. Keep this job on `pull_request`, avoid `pull_request_target`, and leave out secrets, installs and project build steps.
 
