@@ -184,13 +184,13 @@ class SarifTests(Project):
                         self.assertEqual((code, out), (2, ""))
                         self.assertIn("makes the other alerts look closed when it is uploaded", err)
                         self.assertFalse(path.exists())
-        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs/sarif-reference.md").read_text(encoding="utf-8")
         self.assertIn("refused with `--changed-since`, `--review-since` and `--related-since`, because", text)
 
     def test_the_file_says_for_which_agents_it_was_made(self):
         self.conflict()
         self.put("apps/.clinerules/a.md", "Be brief.\n")
-        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs/sarif-reference.md").read_text(encoding="utf-8")
         every = ",".join(reversed(EVERY))
         expected = {(): ("none named", "guides=all/"), ("--root-only",): ("none named", "guides=root-only/"),
                     ("--agents", "all"): ("all", "agents=all/"), ("--agents", every): ("all", "agents=all/"),
@@ -261,7 +261,7 @@ class SarifTests(Project):
     @unittest.skipUnless(os.name == "posix", "The job line is for a POSIX shell")
     def test_the_gitlab_job_line(self):
         """Run the line of the guide. The report stays when the gate stops the job, and only then or on success."""
-        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs/sarif-reference.md").read_text(encoding="utf-8")
         job = text.split("## GitLab job")[1].split("```yaml\n")[1].split("```")[0]
         line = re.search(r"(?m)^    - (python3 .*)$", job)[1]
         self.assertIn('"$CONTEXT_CLASH_DIR/clash_options.py" . ', line)
@@ -283,7 +283,7 @@ class SarifTests(Project):
                 self.assertEqual((self.root / name / "context-clash.json").exists(), kept)
 
     def test_a_linked_guide_and_the_import_that_avoids_it(self):
-        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs/sarif-reference.md").read_text(encoding="utf-8")
         self.assertIn("**Use a gate only in repositories with at least two guides.**", text)
         self.assertIn("**A `CLAUDE.md` that is a symbolic link makes the scan incomplete.**", text)
         self.put("AGENTS.md", "Use Node.js 20.\n")
@@ -716,7 +716,7 @@ class BatchTests(Project):
         self.assertEqual(list(rows[0])[:2], ["checkout", "commit"])
 
     def test_the_guide_defines_every_column(self):
-        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8").split("## Many checkouts in one table")[1]
+        text = (ROOT / "docs/agent-files-reference.md").read_text(encoding="utf-8").split("## Many checkouts in one table")[1]
         columns = runpy.run_path(str(ROOT / "examples/scan_checkouts.py"))["COLUMNS"]
         self.assertIn("\n" + ",".join(columns) + "\n", text)
         bullets = "\n".join(line for line in text.splitlines() if line.startswith("- "))

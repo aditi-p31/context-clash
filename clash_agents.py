@@ -2,7 +2,7 @@
 
 AGENTS is the only table. Discovery, --list-agents, --agents, the loading notes
 and the pre-commit pattern all come from it. Every entry was read on the page
-it names, on the day in VERIFIED. docs/agent-files.md has the details.
+it names, on the day in VERIFIED. docs/agent-files-reference.md has the details.
 
 The scanner modules stay as they are. reading() adds the table to them for one
 run and puts everything back at the end.

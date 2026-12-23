@@ -34,6 +34,7 @@ Or [try it in your browser](https://huggingface.co/spaces/aditiPatodiya/context-
 | Install it as a command | [uv or pipx](docs/install.md) |
 | See if Claude Code or Codex may skip a guide | [check guide coverage](docs/reference.md#check-which-guides-load) |
 | Fail a build on a finding marked `strong` | add `--fail-on strong` |
+| Check the rules of Cline, Kiro, Roo Code and others | [read 30 agents](docs/agent-files.md) (newer than v0.4.0) |
 
 It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, GitHub Copilot instructions and Cursor rules, also in subfolders.
 

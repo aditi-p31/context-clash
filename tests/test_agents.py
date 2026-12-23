@@ -214,6 +214,7 @@ class TableTests(Project):
     def test_no_added_file_has_the_name_of_a_guide(self):
         """This repository is scanned too, also on a file system that ignores case."""
         added = ("clash_agents.py", "clash_options.py", "clash_sarif.py", "docs/agent-files.md", "docs/sarif.md",
+                 "docs/agent-files-reference.md", "docs/sarif-reference.md",
                  "examples/scan_checkouts.py", "tests/test_agents.py", "tests/test_sarif.py")
         patterns = {pattern for agent in clash_agents.AGENTS for pattern in agent.reads}
         plain = {pattern.lstrip("/").lower() for pattern in patterns if "/" not in pattern.lstrip("/")}
@@ -229,7 +230,7 @@ class TableTests(Project):
                     self.assertEqual(clash_agents.readers(spelling) + clash_agents.root_readers(spelling), [])
 
     def test_guide_documents_the_table(self):
-        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs/agent-files-reference.md").read_text(encoding="utf-8")
         for agent in clash_agents.AGENTS:
             row = next(line for line in text.splitlines() if line.startswith(f"| {agent.title} | `{agent.id}` |"))
             self.assertIn(agent.page, row)
@@ -267,16 +268,35 @@ class TableTests(Project):
             self.assertEqual(clash_agents.parse_agents(name), (agent,))
 
     def test_both_guides_start_with_the_checkout(self):
-        for name, first in (("agent-files.md", "python3 clash_options.py --list-agents"),
-                            ("sarif.md", "python3 clash_options.py /path/to/project --sarif context-clash.sarif")):
+        for name, first in (("agent-files-reference.md", "python3 clash_options.py --list-agents"),
+                            ("sarif-reference.md", "python3 clash_options.py /path/to/project --sarif context-clash.sarif")):
             text = (ROOT / "docs" / name).read_text(encoding="utf-8")
             blocks = re.findall(r"(?ms)^```sh\n(.*?)^```", text)
             self.assertEqual(blocks[0], "git clone https://github.com/aditi-p31/context-clash.git\ncd context-clash\n")
             self.assertTrue(blocks[1].startswith(first))
             self.assertIn("These two lines go away when the installed command has the options.", text)
 
-    def test_the_guide_does_not_promise_too_much(self):
+    def test_the_short_guide_shows_what_the_command_prints(self):
         text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")
+        self.assertIn(f"# Check the guides of {sum(bool(a.reads) for a in clash_agents.AGENTS)} coding agents\n", text)
+        self.assertIn(f"read on {clash_agents.VERIFIED}.", text)
+        self.put("AGENTS.md", "# Setup\n\nAlways use pnpm for dependencies.\n")
+        self.put(".clinerules/setup.md", "# Cline rules\n\nThis project requires yarn.\n")
+        out = self.run_cli(self.root)[1]
+        for line in re.search(r"(?ms)^```text\n(.*?)^```", text)[1].splitlines():
+            if line != "...":
+                self.assertIn(line + "\n", out)
+        self.assertIn("Loads both guides: Cline.", self.run_cli(self.root, "--agents", "cline,codex")[1])
+        self.assertLess(len(text.split()), 450)
+        short = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        self.assertLess(len(short.split()), 450)
+        # The short workflow is the long one without the gate.
+        full = (ROOT / "docs/sarif-reference.md").read_text(encoding="utf-8")
+        flow = re.search(r"(?ms)^```yaml\n(name: .*?)^```", full)[1].replace("          fail-on: strong\n", "")
+        self.assertIn(flow, short)
+
+    def test_the_guide_does_not_promise_too_much(self):
+        text = (ROOT / "docs/agent-files-reference.md").read_text(encoding="utf-8")
         self.assertNotIn("nothing changes for existing users", text)
         self.assertIn("The reading of headers in the files of the original five families does not change. More guides "
                       "are read, so a project with new guides can get new findings.", text)
@@ -659,7 +679,7 @@ class ReadingTests(Project):
                     self.put(folder + "/.git/x" + end)
                     self.put(folder + "/.DS_Store")
                     self.assertEqual(self.state(agent), (0, "complete", []))
-        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8").partition("**Names that are passed over")[2]
+        text = (ROOT / "docs/agent-files-reference.md").read_text(encoding="utf-8").partition("**Names that are passed over")[2]
         for name in clash_inputs._IGNORE:
             self.assertIn(f"`{name}`", text.partition("\n")[0])
 
@@ -1433,7 +1453,7 @@ class HeaderTests(Project):
                 self.assertEqual(word in "".join(n["message"] for n in notes), count == 1)
 
     def test_the_guide_has_each_folder_and_each_page_sentence(self):
-        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs/agent-files-reference.md").read_text(encoding="utf-8")
         table = text.split("### Keys that limit scope")[1].split("### Headers")[0]
         for folder, header in clash_agents._HEADERS.items():
             row = next(line for line in table.splitlines() if line.startswith("|") and f"`{folder}`" in line)
@@ -1753,7 +1773,7 @@ class PairTests(Project):
             self.assertEqual(self.gate("CLAUDE.md", "GEMINI.md", "--agents", agents), (1, ["strong"], 0))
 
     def test_guide_lists_the_agents_whose_order_is_known(self):
-        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs/agent-files-reference.md").read_text(encoding="utf-8")
         listed = re.search(r"knows this for these agents: ([^.]*)\.", text)[1]
         known = {name for name, *_ in clash_agents._ORDER} | {"claude", "antigravity", "openhands"}
         self.assertEqual(sorted(re.findall(r"`([a-z]+)`", listed)), sorted(known))
