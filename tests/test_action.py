@@ -68,6 +68,33 @@ class ActionTests(unittest.TestCase):
     def paired(self, gate="never", code=0):
         return self.review(gate, code, CLASH_BASE_PATH="base", CLASH_PROJECT_PATH="proposal")
 
+    def test_scope_is_visible_even_if_the_missing_agent_would_supply_the_only_finding(self):
+        self.put("AGENTS.md", "Never run `npm ci`.")
+        self.put("CLAUDE.md", "Be brief.")
+        self.put(".clinerules/build.md", "Run `npm ci`.")
+        narrow = self.review(CLASH_AGENTS="")
+        self.assertEqual((narrow["files"], narrow["strong"]), ("2", "0"))
+        self.assertIn("five guide families", self.markdown)
+        self.assertIn("agents: all", self.markdown)
+        self.assertNotIn(".clinerules", self.markdown)
+        broad = self.review(CLASH_AGENTS="all")
+        self.assertEqual((broad["files"], broad["strong"]), ("3", "1"))
+        self.assertNotIn("five guide families", self.markdown)
+        self.assertIn("Agents in this review: `all`", self.markdown)
+        self.assertNotIn("npm ci", self.log + self.markdown)
+
+    def test_strong_gate_compares_command_locations_in_full_and_snapshot_reviews(self):
+        for agents in ("", "all"):
+            with self.subTest(agents=agents):
+                for folder in ("", "base/", "proposal/"):
+                    self.put(folder + "AGENTS.md", "Run `npm ci` in `tools/red`.")
+                    self.put(folder + "CLAUDE.md", "Never run `npm ci` in `tools/blue`.")
+                for prefix, options in (("", {}), ("proposal/", {"CLASH_BASE_PATH": "base",
+                                                                 "CLASH_PROJECT_PATH": "proposal"})):
+                    self.assertEqual(self.review("strong", CLASH_AGENTS=agents, **options)["strong"], "0")
+                    self.put(prefix + "CLAUDE.md", "Never run `npm ci` in `tools/red`.")
+                    self.assertEqual(self.review("strong", code=1, CLASH_AGENTS=agents, **options)["strong"], "1")
+
     def guides(self, folder, left="Use Node.js 18.", right="Use Node.js 20."):
         self.put(folder + "/AGENTS.md", left)
         self.put(folder + "/CLAUDE.md", right)

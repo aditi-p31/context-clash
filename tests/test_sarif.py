@@ -265,7 +265,14 @@ class SarifTests(Project):
         text = (ROOT / "docs/sarif-reference.md").read_text(encoding="utf-8")
         job = text.split("## GitLab job")[1].split("```yaml\n")[1].split("```")[0]
         line = re.search(r"(?m)^    - (context-clash \. .*)$", job)[1]
-        self.assertIn(f"- python3 -m pip install context-clash=={review.VERSION}\n", job)
+        # A preview build is distributed as a zipapp. The copyable PyPI job
+        # must stay pinned to the latest stable version until release.
+        published = review.VERSION
+        if ".dev" in published:
+            stable = (p.parent.name[1:] for p in (ROOT / "downloads").glob("v*/context-clash-review.pyz")
+                      if re.fullmatch(r"v\d+\.\d+\.\d+", p.parent.name))
+            published = max(stable, key=lambda v: tuple(map(int, v.split("."))))
+        self.assertIn(f"- python3 -m pip install context-clash=={published}\n", job)
         self.assertIn("--fail-on strong", line)
         for name, texts, code, kept in (("strong", ("Run `npm ci`.\n", "Never run `npm ci`.\n"), 1, True),
                                         ("none", ("Be brief.\n", "Be brief.\n"), 0, True),

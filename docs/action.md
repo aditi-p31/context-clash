@@ -21,7 +21,15 @@ jobs:
           persist-credentials: false
       - id: clash
         uses: aditi-p31/context-clash@v0.5.0
+        with:
+          agents: all
+          fail-on: never
 ```
+
+This example checks the [supported agents](agent-files.md) and leaves the decision to reviewers.
+If you omit `agents`, the Action reads only the original five families. The local `context-clash .`
+command checks all supported guides by default. For the same agent selection as the example,
+run `context-clash . --agents all`.
 
 Open the workflow run on GitHub to see the result. The summary shows file names and line numbers, never the text of your guides.
 
@@ -35,16 +43,23 @@ Each row names two lines. Read both and decide: is one of them out of date, or d
 | --- | --- |
 | `complete` | At least two guides were compared. |
 | `no-comparable-pairs` | There were no two guides to compare. |
-| `incomplete` | A guide could not be read, or the project is too large. [Run it on your computer](reference.md#review-a-repository) to see which one. |
+| `incomplete` | A guide was skipped, a file could not be read or a limit was reached. Inspect the partial results and review the gap manually. |
 
 Below the conflicts you may see notes, for example that Claude Code may not load your `AGENTS.md`. Notes never fail the build.
 
+**Check coverage even when this job is green.** The advisory workflow above can succeed with
+`steps.clash.outputs.status` set to `incomplete`. For example, a root `CLAUDE.md` symlink to
+`AGENTS.md` can be an intentional way to share one guide. The scanner skips the link.
+[Review the skipped path and any other guides](action-details.md#review-a-shared-guide)
+before drawing a conclusion. Requesting a SARIF file changes how partial scans exit.
+
 ## Fail the build on a conflict
 
-Add this under the Context Clash step, at the same indentation as `uses`:
+After you have reviewed the first results, change the existing `fail-on` line in the same step:
 
 ```yaml
         with:
+          agents: all
           fail-on: strong
 ```
 

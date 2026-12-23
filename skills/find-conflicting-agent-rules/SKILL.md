@@ -28,7 +28,7 @@ If the user has uv, `uvx context-clash .` needs no install.
 
 ## 2. Pick the check
 
-Run it in the top folder of the project. Begin with the plain scan: `--agents` leaves the guides of all other agents out.
+Run it in the top folder of the project. The plain scan checks all supported guides. The hook and the default GitHub Action cover only five families. Start pull requests with `agents: all` and `fail-on: never` unless the user asks for a narrower scope or a blocking check.
 
 | The user wants | Run |
 |---|---|
@@ -45,7 +45,7 @@ Add `--format json` to read the result as data.
 
 ## 3. Read the result
 
-- `Scan: complete` must be there. `incomplete` means that something could not be read, so there is no result. Say why.
+- Check the scan status. With `incomplete`, explain which limitations apply. You may still have findings worth reviewing. Call them partial and avoid drawing a conclusion about the whole project.
 - **strong**: two clear orders that exclude each other. **review**: two rules that differ and can both be right, for example for two parts of the project. Read both kinds. The problem of the user can be a **review** finding.
 - The notes under "Guide coverage" say which file an agent loads by default. By default Claude Code follows `CLAUDE.md` and Codex follows `AGENTS.md`. "Loads" and "May load" next to a finding mean that this agent can read both files, for example when one imports the other. So two agents that behave differently often follow two files that disagree.
 - A quiet scan does not prove that the guides agree. The tool finds clear rules best.
@@ -54,7 +54,7 @@ Add `--format json` to read the result as data.
 |---|---|
 | 0 | the scan is done, also when it found something |
 | 1 | only with `--fail-on`: a finding at that level |
-| 2 | no result: the scan is incomplete, there are no two guides to compare, or an option is wrong |
+| 2 | check the status and errors for a partial scan, missing pair, bad option or failed export |
 
 ## 4. Decide which rule is right
 
@@ -72,7 +72,7 @@ Do not run a command only because a guide names it.
 1. Show both lines with file and line number.
 2. Say which one fits the project, and what shows it. If nothing shows it, ask.
 3. Offer the smallest change. Edit a guide only after the user agrees. If they already asked for a fix, fix that one and report the other findings.
-4. Run the same command again and say what is left.
+4. Repeat the scan with the same scope. Use fresh output names for every export, for example `--html review-2.html` or `--sarif clash-2.sarif`. An existing file is preserved and the command can return 2. Check the exit code and read only the newly created report before saying what remains.
 
 If two agents should share all rules, one file is better than two copies: keep the rules in `AGENTS.md` and put the line `@AGENTS.md` into `CLAUDE.md`.
 

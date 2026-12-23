@@ -40,7 +40,7 @@ context-clash --list-agents
 
 - **The list comes from each agent's own documentation,** read on 2026-12-22. We did not run the agents. An agent can change, so [tell us](https://github.com/aditi-p31/context-clash/issues/new) if a row is out of date.
 - **Only files in the project count.** Your home folder and the settings of an agent are not read. A few file types are left out too. The [table](agent-files-reference.md#the-table) names them.
-- **Links are not followed.** If a guide is a link to another file, the report says so.
+- **Links are not followed.** A root `CLAUDE.md` symlink to `AGENTS.md` leaves the scan incomplete. [Review the shared guide](action-details.md#review-a-shared-guide) and check [which other links count as limitations](agent-files-reference.md#folders-limits-and-links).
 - **It needs version 0.5.0 or newer.** `context-clash --version` prints yours.
 
 **Next:** [use it in the GitHub Action](action-details.md#read-more-agents-and-write-a-sarif-file) · [show findings in code scanning](sarif.md) · [the full table and every rule](agent-files-reference.md) · [scan many projects into one table](agent-files-reference.md#many-checkouts-in-one-table)

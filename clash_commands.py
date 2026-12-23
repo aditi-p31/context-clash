@@ -32,6 +32,41 @@ QUALIFIED = re.compile(r"(?i)\b(?:instead of|rather than|alternatively|or use|or
                        r"old command|no longer|if needed|when needed|only if|unless|"
                        r"as an example|for example|e\.g\.|used to|previously)\b")
 
+# Recognize a literal workspace without assuming a particular monorepo layout.
+# Require a slash to avoid interpreting ordinary qualifiers such as "in CI"
+# as directories. Do not infer a location from arguments inside a command.
+_PART = r"\.?[\w-]+(?:\.[\w-]+)*"
+_FOLDER = rf"(?P<quote>`?)(?=[\w.-]*/)(?:\./)?(?P<path>(?:{_PART}/){{0,31}}{_PART})/?(?P=quote)"
+_WHERE = r"(?i)\b(?:in|inside|within|from|under)\s+"
+_PREFIX = re.compile(_WHERE + _FOLDER + r"[:,]\s+")
+_SUFFIX = re.compile(_WHERE + _FOLDER + r"(?:,\s+run)?[.!:]?$")
+_POSSIBLE = re.compile(_WHERE + r"(?:`[^`\n]*/|[^\s`]*/)")
+
+
+def _location(passage, directive):
+    """Return a literal command folder, an unknown marker or no qualifier."""
+    text = directive
+    if passage.shell:
+        text = passage.caption if _POSSIBLE.search(passage.caption) else passage.fence_caption
+    else:
+        prefix = _PREFIX.match(text)
+        if prefix:
+            directive = text[prefix.end():]
+            return UNKNOWN_DIRECTORY if _POSSIBLE.search(directive) else prefix["path"], directive
+    # Only consider a trailing qualifier outside a code span. A partial path,
+    # glob or list of folders cannot establish an alias or rule out a match.
+    location = _POSSIBLE.search(text)
+    if location and text[:location.start()].count("`") % 2 == 0:
+        match = _SUFFIX.match(text, location.start())
+        if not match:
+            return UNKNOWN_DIRECTORY, directive
+        return match["path"], directive if passage.shell else directive[:location.start()].rstrip()
+    for heading in reversed(passage.section.split(" / ")):
+        match = re.fullmatch(_FOLDER, heading) or _SUFFIX.match(heading)
+        if match:
+            return match["path"], directive
+    return "", directive
+
 
 def managers(text):
     plain = text.replace("`", "")
@@ -141,11 +176,14 @@ def script_task(cmd):
 
 def commands(passage, text):
     """Return (kind, task, value, cwd) records. Task aliases are always review-only."""
-    for raw, direction in _commands(passage, text):
+    folder, directive = _location(passage, text)
+    for raw, direction in _commands(passage, directive):
         if direction == "forbid" and "&&" in raw:
             # The prohibition can concern the combination alone.
             continue
         for cmd, cwd in command_steps(raw, passage.directory):
+            if folder:
+                cwd = folder if cwd in ("", ".", folder) else UNKNOWN_DIRECTORY
             if not EXECUTABLE.match(cmd) or len(cmd) > 320:
                 continue
             # Preserve quoting and case. Exact prohibitions must not turn

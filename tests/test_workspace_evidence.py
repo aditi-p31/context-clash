@@ -88,6 +88,46 @@ class WorkspaceTests(unittest.TestCase):
         same, = self.scan(first, other.replace("./apps/admin", "apps/web"))["candidates"]
         self.assertEqual((same["rule"], same["confidence"]), ("command-polarity", "strong"))
 
+    def test_command_locations_do_not_depend_on_a_workspace_naming_convention(self):
+        for parent in ("tools", "company-sdk/assets.v2", "apps/shared", ".build/suites"):
+            for template in ("{verb} `npm ci` in `{path}`.", "{verb} `npm ci` from {path}.",
+                             "In `{path}`, {verb} `npm ci`.", "## {path}\n{verb} `npm ci`.",
+                             "## In `{path}`\n{verb} `npm ci`.", "{verb} npm ci in {path}."):
+                with self.subTest(parent=parent, template=template):
+                    here = template.format(verb="Run", path=parent + "/red")
+                    other = template.format(verb="Never run", path=parent + "/blue")
+                    self.assertFalse(self.scan(here, other)["candidates"])
+                    same, = self.scan(here, other.replace("/blue", "/red"))["candidates"]
+                    self.assertEqual((same["rule"], same["confidence"]), ("command-polarity", "strong"))
+
+    def test_arbitrary_workspace_names_survive_mixed_formats_and_deduplication(self):
+        ban = "Never run `npm ci` in `./tools/blue/`."
+        self.assertFalse(self.scan("Run `cd tools/red && npm ci`.", ban)["candidates"])
+        here = "Run `npm ci` in `tools/red`.\nRun `npm ci` in `tools/blue`."
+        match, = self.scan(here, ban)["candidates"]
+        self.assertEqual(match["evidence"][0]["line"], 2)
+        self.assertEqual(match["confidence"], "strong")
+        self.manifest("tools/blue", {"test:ui": "private-body"})
+        script, = self.scan("In `tools/blue`:\n```sh\nnpm run CMD\n```")["candidates"]
+        self.assertIn("tools/blue/package.json", script["check"])
+
+    def test_incomplete_locations_must_not_silence_a_possible_conflict(self):
+        ban = "Never run `npm ci` in `tools/blue`."
+        for location in ("`tools/red/../blue`", "`tools/*`", "`tools/red` and `tools/blue`"):
+            with self.subTest(location=location):
+                item, = self.scan("Run `npm ci` in " + location + ".", ban)["candidates"]
+                self.assertEqual((item["rule"], item["confidence"]), ("command-polarity", "review"))
+        item, = self.scan("Run `npm ci` in `apps/red/../blue`.", ban.replace("tools/", "apps/"))["candidates"]
+        self.assertEqual(item["confidence"], "review")
+
+    def test_literal_short_locations_and_mixed_directives(self):
+        require = "Run npm ci in ./red."
+        self.assertFalse(self.scan(require, "Never run `npm ci` in `blue/`.")["candidates"])
+        same, = self.scan(require, "Never run `npm ci` in `red/`.")["candidates"]
+        self.assertEqual(same["confidence"], "strong")
+        nested, = self.scan(require, "Never run `npm ci` in `red/sub`.")["candidates"]
+        self.assertEqual(nested["confidence"], "review")
+
     def test_second_workspace_with_repeated_command_keeps_its_own_evidence(self):
         guides = "Run `npm run CMD` in `./apps/admin`.\n\nRun `npm run CMD` in `./apps/web`."
         self.manifest("apps/web", {"test:ui": "private-body"})

@@ -37,8 +37,9 @@ def _parser():
     group.add_argument("--list-agents", action="store_true",
                        help="print the agents, their guides, the pages and the date, then exit")
     group.add_argument("--agents", metavar="LIST", action=Once,
-                       help="review only the guides that these agents read, such as claude,cline, and judge them by "
-                            "the pages of these agents. all names every agent (default: every guide, no agent named)")
+                       help="review the guides read by selected agents, such as claude,cline. "
+                            "By default the CLI checks every supported guide. Use all to name every agent. "
+                            "The Action and pre-commit hook default to five guide families.")
     group.add_argument("--sarif", type=Path, metavar="FILE", action=Once,
                        help="create a new SARIF 2.1.0 file without guide text")
     group.add_argument("--sarif-include-text", action="store_true",

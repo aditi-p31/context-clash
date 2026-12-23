@@ -48,9 +48,12 @@ pre-commit install --install-hooks
 pre-commit run context-clash --all-files
 ```
 
-The hook runs when a guide or a `package.json` changes, and checks the whole project once.
+The hook runs when a guide from the original five families or a `package.json` changes.
+It checks those families across the project. They cover AGENTS, Claude, Gemini, Copilot and Cursor.
 
-It prints only counts, and a conflict does not stop your commit. To see the lines, run `context-clash .` It also reads the rule files of [more agents](agent-files.md), which the hook does not.
+The summary omits private paths and guide text. Findings do not stop your commit.
+Run `context-clash .` privately to read the lines and include [more agents](agent-files.md),
+or use the [advisory Action](action.md) with `agents: all` on every pull request.
 
 Details: [what the hook reads and counts](reference.md#pre-commit-hook-details).
 

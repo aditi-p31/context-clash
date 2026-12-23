@@ -124,10 +124,10 @@ def _locations(topic, paths, left, right):
     if topic not in {"script", "command"}:
         return {}
     facts = left + right
-    if not any(f.directory for f in facts) or not any(f.scope[-1] for f in facts):
-        return {}
     root = file_root(paths[0])
     if root != file_root(paths[1]):
+        return None  # Relative locations are ambiguous across guide roots.
+    if not any(f.directory for f in facts) or not any(f.scope[-1] for f in facts):
         return {}
     # Leave unspecified and ambiguous locations open for review. Resolve once
     # per fact, including commands used to suppress compatible alternatives.
@@ -141,10 +141,16 @@ def _locations(topic, paths, left, right):
 
 
 def overlap(a, b, locations):
-    if (a.directory and b.directory and a.directory != b.directory
-            and UNKNOWN_DIRECTORY not in (a.directory, b.directory)):
-        return False
-    if locations:
+    if locations is None or UNKNOWN_DIRECTORY in (a.directory, b.directory):
+        # A partial package prefix such as apps/red in apps/red/../blue
+        # cannot rule out a match. Keep the other scope axes in force.
+        return all(not x or not y or not x.isdisjoint(y) for x, y in zip(a.scope[:-1], b.scope[:-1]))
+    if a.directory and b.directory:
+        # A package-level instruction may also apply to a nested workspace.
+        first, second = a.directory.casefold() + "/", b.directory.casefold() + "/"
+        if not (first.startswith(second) or second.startswith(first)):
+            return False
+    elif locations:
         first, second = locations.get(a), locations.get(b)
         if first and second and first != second:
             return False
@@ -216,8 +222,10 @@ def difference(topic, a, b, paths, manifests):
         if "forbid" not in (x, y):
             return
         verb = "shows" if "example" in (x, y) else "calls for"
+        certain = UNKNOWN_DIRECTORY not in (a.directory, b.directory) and (
+            not a.directory or not b.directory or a.directory == b.directory)
         return ("command-polarity", f"One guide {verb} ‘{a.subject}’ and the other forbids it.",
-                "Check that both lines govern the same task and working directory.", "example" not in (x, y))
+                "Check that both lines govern the same task and working directory.", certain and "example" not in (x, y))
     if topic == "git-action" and "forbid" in (x, y):
         return ("git-action", f"Check a ‘{a.subject}’ command against a restriction on that action.",
                 "Verify who can perform this action and whether an exception applies.", False)

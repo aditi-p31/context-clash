@@ -40,6 +40,10 @@ With uv you need no install: `uvx context-clash .` Or [try it in your browser](h
 
 It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, GitHub Copilot instructions, Cursor rules, and the rule files of [30 coding agents](docs/agent-files.md) such as Cline, Kiro and Roo Code, also in subfolders.
 
+The command checks all supported guides by default. The pre-commit hook and the default Action
+cover the original five families. Start with [the advisory workflow](docs/action.md) to include
+all supported agents on pull requests.
+
 ## Good to know
 
 - **It works offline.** Nothing is uploaded, and no command from your guides is ever run.

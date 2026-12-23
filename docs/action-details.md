@@ -62,7 +62,10 @@ jobs:
         uses: aditi-p31/context-clash@v0.5.0
 ```
 
-For an immutable pin, replace `v0.4.0` with the full commit SHA you verified in the [Context Clash release](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0). GitHub explains [how to pin third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
+This example shows the default scope of five guide families. The [starter workflow](action.md)
+includes all supported agents with `agents: all`.
+
+For an immutable pin, replace `v0.5.0` with the full commit SHA you verified for the [Context Clash tag](https://github.com/aditi-p31/context-clash/tree/v0.5.0). GitHub explains [how to pin third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
 
 Keep the action and the project checkout separate. Avoid `uses: ./`, which would load action code from the pull request. Keep this job on `pull_request`, avoid `pull_request_target`, and leave out secrets, installs and project build steps.
 
@@ -75,12 +78,12 @@ Open the [workflow run summary](https://docs.github.com/en/actions/reference/wor
 | Output `steps.clash.outputs.status` | What to check |
 | --- | --- |
 | `complete` | At least one pair was compared. Check the candidate count and the cited lines. |
-| `incomplete` | An unreadable guide or a scanner limit affected coverage. Inspect skipped inputs in a private [local review](reference.md#review-a-repository). |
+| `incomplete` | A skipped path, unreadable guide or scanner limit affected coverage. Inspect skipped inputs in a private [local review](reference.md#review-a-repository). |
 | `no-comparable-pairs` | No pair could be checked. Look for two readable guides with overlapping scope. |
 
 The default scan's other [step outputs](../action.yml) are decimal counts, returned as strings. `files` counts guides read, `pairs` counts comparisons, `candidates` counts possible conflicts, `strong` counts the strongest matches, `coverage_notes` counts advisory notes and `skipped` counts reported limitations. Use `fromJSON(steps.clash.outputs.coverage_notes)` for a numeric comparison.
 
-By default, `fail-on: never` keeps findings and coverage gaps advisory. To fail the job on direct matches, add the following under the Context Clash step at the same indentation as `uses`.
+By default, `fail-on: never` keeps findings and coverage gaps advisory when no SARIF file is requested. To fail the job on direct matches, add the following under the Context Clash step at the same indentation as `uses`.
 
 ```yaml
 with:
@@ -88,6 +91,27 @@ with:
 ```
 
 Use `any` to fail on any conflict candidate. Coverage notes never fail a step. Both opt-in settings also fail an incomplete review or a run with no comparable pairs. Invalid settings and runner errors fail the step in every mode.
+
+## Review a shared guide
+
+Some projects keep one root `AGENTS.md` and link `CLAUDE.md` to it. Two paths can represent
+one set of instructions. Context Clash reads the regular file and skips the symlink, even
+when the target appears to be inside the checkout. For this pair alone, expect one file read,
+zero pairs, one skipped path and an `incomplete` status. A skipped link alone establishes no conflict.
+
+1. Check `status`, `files`, `pairs` and `skipped` in the Action outputs. If coverage is incomplete,
+   send the result for manual review. Inspect any findings from readable files as partial evidence.
+2. In a private terminal, run `context-clash . --agents all --format json` for the starter workflow.
+   Check `files` and `skipped` against the intended guide paths. The report can quote private text.
+3. Review the link entry in the pull request and confirm the intended shared source with its owner.
+   Review each additional guide and its scope separately. Keep the link safeguards in place and
+   investigate any other skipped paths. Do not copy a target into a checkout to force a clean scan.
+
+For an incomplete scan the CLI returns 2. The Action returns 0 with `fail-on: never` and no
+SARIF request. It returns 2 with `strong` or `any`, even if a visible finding would otherwise
+return 1. When `sarif-file` is requested it returns 2 and writes no file, including in advisory mode.
+Keep older alerts open. For exit 2 inspect the actual status or error before routing the result.
+Configuration and output errors also use 2.
 
 ## What the job can reveal
 

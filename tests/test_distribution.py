@@ -68,6 +68,8 @@ class DistributionTests(unittest.TestCase):
             summary = review()
             self.assertIn("no-comparable-pairs", summary)
             self.assertIn("Coverage notes: 0", summary)
+            self.assertIn("five guide families", summary)
+            self.assertIn("context-clash .", summary)
             (root / "CLAUDE.md").write_text("Never run `npm run canary`.", encoding="utf-8")
             self.assertIn("Candidates: 1 (1 strong)", review())
             (root / "CLAUDE.md").write_text("@docs/canary.md", encoding="utf-8")

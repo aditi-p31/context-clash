@@ -298,7 +298,11 @@ def main():
         "skipped": len(report["skipped"]) + extra.get("base_skipped", 0),
         **extra,
     }
-    append_runner_file("GITHUB_STEP_SUMMARY", summary(report, counts), workspace)
+    message = summary(report, counts)
+    if not os.environ.get("CLASH_AGENTS"):
+        message += ("\nThe default Action checks five guide families. "
+                    "Set `agents: all` to include all supported agents.\n")
+    append_runner_file("GITHUB_STEP_SUMMARY", message, workspace)
     append_runner_file("GITHUB_OUTPUT", "".join(f"{k}={v}\n" for k, v in counts.items()), workspace)
     if base is not None:
         print("New or changed findings only." if extra["comparison"] == "compared" else

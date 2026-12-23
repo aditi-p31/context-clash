@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "context-clash"
-version = "0.5.0"
+version = "0.5.1.dev1"
 description = "Find contradictions between AGENTS.md, CLAUDE.md, Cursor rules and other AI coding guides, offline"
 readme = "docs/pypi.md"
 authors = [{ name = "Aditi Patodiya" }]
