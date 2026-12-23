@@ -14,7 +14,7 @@ uv tool install 'git+https://github.com/aditi-p31/context-clash.git@v0.4.0'
 pipx install 'git+https://github.com/aditi-p31/context-clash.git@v0.4.0'
 ```
 
-Installation fetches the source and build tools. The default rules run offline with the Python standard library. For a single file you can transfer to an offline computer, use the [standalone checker](../README.md#review-a-repository).
+Installation fetches the source and build tools. The default rules run offline with the Python standard library. For a single file you can transfer to an offline computer, use the [standalone checker](reference.md#review-a-repository).
 
 ## Review a project
 
@@ -25,7 +25,7 @@ context-clash /path/to/project
 
 Expect `Context Clash 0.4.0` on the first line. The second command compares guides with overlapping scope and checks local package scripts when available. For a sample, run `context-clash examples/change-review` from a Context Clash checkout. Expect five comparisons and two candidates.
 
-**Use a private terminal.** The CLI can print full lines from Git-ignored or untracked guides. HTML reports can include entire guides. Keep them out of public logs. See [what the checker reads](../README.md#what-the-checker-reads) and [how to interpret the findings](../README.md#interpret-the-findings).
+**Use a private terminal.** The CLI can print full lines from Git-ignored or untracked guides. HTML reports can include entire guides. Keep them out of public logs. See [what the checker reads](reference.md#what-the-checker-reads) and [how to interpret the findings](reference.md#interpret-the-findings).
 
 ## Optional pre-commit hook
 

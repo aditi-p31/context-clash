@@ -2,7 +2,7 @@
 
 Context Clash compares the guides in the checked-out tree, including unchanged guides. The job summary shows which lines to read together. A separate section points out generated blocks and potential gaps in which guides a tool loads. A candidate can predate the pull request, and a quiet review can miss a conflict.
 
-**Check who can read the job summary before enabling this workflow.** The checker logs counts and status. Its summary can name packages and guides alongside line numbers and rule names. A simple path like `apps/payments/AGENTS.md` can be visible even when unusual paths say `path withheld`. If paths are sensitive, use the [counts-only hook](install.md#optional-pre-commit-hook) or run a [private review](../README.md#save-a-private-review). Keep CLI output, JSON, HTML and diagnostics out of shared logs and artifacts.
+**Check who can read the job summary before enabling this workflow.** The checker logs counts and status. Its summary can name packages and guides alongside line numbers and rule names. A simple path like `apps/payments/AGENTS.md` can be visible even when unusual paths say `path withheld`. If paths are sensitive, use the [counts-only hook](install.md#optional-pre-commit-hook) or run a [private review](reference.md#save-a-private-review). Keep CLI output, JSON, HTML and diagnostics out of shared logs and artifacts.
 
 ## See the action on four examples
 
@@ -162,7 +162,7 @@ Each named location has its own evidence. If both guides repeat the same command
 
 For example, both root guides may agree on `npm run test:ui` in `apps/admin`. In the web package one guide says “Run `cd apps/web && npm run test:ui`.” The other says “Run `npm run ui-test` in `apps/web`.” The source preview checks the web aliases separately. Deleting the web `ui-test` alias raises a review candidate. Deleting only the unused admin alias leaves this comparison quiet. If the guides live under different project roots, verify their working directories manually.
 
-Loading notes compare the affected guide paths and the kind of gap. Removing an import can expose a gap even when no new lines were added. Next.js sections compare their marked contents, so edits inside a block remain visible while simple line shifts disappear. Notes are always advisory. The Action uses no semantic models. For changed-line lookup on a trusted local checkout, see [edit review](../README.md#review-your-changes).
+Loading notes compare the affected guide paths and the kind of gap. Removing an import can expose a gap even when no new lines were added. Next.js sections compare their marked contents, so edits inside a block remain visible while simple line shifts disappear. Notes are always advisory. The Action uses no semantic models. For changed-line lookup on a trusted local checkout, see [edit review](reference.md#review-your-changes).
 
 | `comparison` | How to interpret this run |
 | --- | --- |
@@ -232,7 +232,7 @@ Open the [workflow run summary](https://docs.github.com/en/actions/reference/wor
 | Output `steps.clash.outputs.status` | What to check |
 | --- | --- |
 | `complete` | At least one pair was compared. Check the candidate count and the cited lines. |
-| `incomplete` | An unreadable guide or a scanner limit affected coverage. Inspect skipped inputs in a private [local review](../README.md#review-a-repository). |
+| `incomplete` | An unreadable guide or a scanner limit affected coverage. Inspect skipped inputs in a private [local review](reference.md#review-a-repository). |
 | `no-comparable-pairs` | No pair could be checked. Look for two readable guides with overlapping scope. |
 
 The default scan's other [step outputs](../action.yml) are decimal counts, returned as strings. `files` counts guides read, `pairs` counts comparisons, `candidates` counts possible conflicts, `strong` counts the strongest matches, `coverage_notes` counts advisory notes and `skipped` counts reported limitations. Use `fromJSON(steps.clash.outputs.coverage_notes)` for a numeric comparison.
@@ -248,7 +248,7 @@ Use `any` to fail on any conflict candidate. Coverage notes never fail a step. B
 
 ## What the job can reveal
 
-The action uses isolated Python to run code from the [action directory](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context). It reads [recognized guides and literal package scripts](../README.md#what-the-checker-reads) as data and skips symbolic links. It never invokes Git, installs dependencies, runs project commands, downloads models or uploads a report. It writes only the runner's summary and output files.
+The action uses isolated Python to run code from the [action directory](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context). It reads [recognized guides and literal package scripts](reference.md#what-the-checker-reads) as data and skips symbolic links. It never invokes Git, installs dependencies, runs project commands, downloads models or uploads a report. It writes only the runner's summary and output files.
 
 The log records aggregate counts and status. The summary can reveal relative filenames, line numbers and rule names for up to ten candidates and ten coverage notes. Notes use fixed guidance. The summary withholds unusual or long paths and omits import targets, source text, command values and package script bodies. If filenames are sensitive, run the checker locally.
 

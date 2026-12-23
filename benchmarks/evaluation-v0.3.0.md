@@ -2,7 +2,7 @@
 
 On 32 simulated conflicting edits, the checker linked the new instruction to the right source line **nine times** when given the changed lines and **once** when reviewing whole guides. The extra coverage came with a cost. Edit review also flagged two compatible edits. Use it to find lines to inspect, and keep reading a change even if the checker is quiet.
 
-[Inspect the 64 edits](paired-guide-edits.json) · [View every result](paired-guide-results.json) · [Try edit review](../README.md#review-your-changes)
+[Inspect the 64 edits](paired-guide-edits.json) · [View every result](paired-guide-results.json) · [Try edit review](../docs/reference.md#review-your-changes)
 
 ## What changed
 
@@ -34,7 +34,7 @@ Both the default and semantic checks on the [development split](development-v0.2
 
 ## Reproduce the paired exercise
 
-Use the v0.3.0 checkout and the [Python 3.12 model setup](../README.md#look-up-a-line-or-compare-meaning). From the same shell, run the following commands. The first downloads only the 14 pinned public files from GitHub. It verifies SHA-256 digests, checks existing files and refuses to overwrite them. Keep the destination outside your own project.
+Use the v0.3.0 checkout and the [Python 3.12 model setup](../docs/reference.md#look-up-a-line-or-compare-meaning). From the same shell, run the following commands. The first downloads only the 14 pinned public files from GitHub. It verifies SHA-256 digests, checks existing files and refuses to overwrite them. Keep the destination outside your own project.
 
 ```sh
 "$PY" -I benchmarks/fetch_edit_guides.py guides
