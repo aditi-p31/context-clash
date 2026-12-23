@@ -29,6 +29,7 @@ With uv you need no install: `uvx context-clash .` Or [try it in your browser](h
 | You want to | Do this |
 |---|---|
 | Get a report you can click through | add `--html review.html` |
+| Ask your coding agent to find and fix it | [install the skill](docs/agent-skill.md) |
 | Check every pull request | use the [GitHub Action](docs/action.md) |
 | Check before each commit | use the [pre-commit hook](docs/install.md#optional-pre-commit-hook) |
 | Use uv, pipx or a single file | [see all ways to install](docs/install.md) |
