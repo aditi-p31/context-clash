@@ -24,10 +24,10 @@ The [interactive example](https://aditi-p31.github.io/context-clash/demo.html) l
 Would a pull request adding only a test setup hook trigger your check? Try **Missing**, **Alias** and **Hook** in the [browser checker](https://huggingface.co/spaces/aditiPatodiya/context-clash). From a source checkout, replay the three cases with Python 3.8+ to compare the two failure thresholds.
 
 ```sh
-python3 -ISB examples/replay_package.py downloads/v0.4.0/context-clash-review.pyz
+python3 -ISB examples/replay_package.py downloads/v0.5.1/context-clash-review.pyz
 ```
 
-Alternatively, save [replay_package.py](../examples/replay_package.py) and the [v0.4.0 checker](../downloads/v0.4.0/context-clash-review.pyz) together and run `python3 -ISB replay_package.py context-clash-review.pyz` in that folder. The example uses a temporary project. It reads no guides from your checkout and runs no npm scripts.
+Alternatively, save [replay_package.py](../examples/replay_package.py) and the [v0.5.1 checker](../downloads/v0.5.1/context-clash-review.pyz) together and run `python3 -ISB replay_package.py context-clash-review.pyz` in that folder. The example uses a temporary project. It reads no guides from your checkout and runs no npm scripts.
 
 | Change to the synthetic package | Candidates | Matching scripts | Exit with `strong` | Exit with `any` |
 | --- | ---: | ---: | ---: | ---: |

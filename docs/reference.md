@@ -7,12 +7,12 @@ Every option, rule and limit. New here? Start with the [front page](../README.md
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
 - **Check a package change.** Switch between **Missing**, **Alias** and **Hook** in the browser. Then [replay the three cases offline](action-details.md#replay-a-package-change-offline) to see which checks would block a pull request. The [original interactive example](https://aditi-p31.github.io/context-clash/demo.html) shows the two guides together.
-- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.4.0/context-clash-demo.html).
+- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.5.1/context-clash-demo.html).
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
 - **Add it to a team workflow** with the [GitHub Action](action.md) or [pre-commit hook](install.md#optional-pre-commit-hook). Both are advisory by default. The hook reports counts and status. Action summaries can reveal relative paths. Run the full CLI privately because it can print guide text.
 - **It finds everyday sentences** such as “Use pnpm.”, test settings and exclusive file destinations. It can catch instructions that send the same named report to two different files. Inspect the scope and intent manually. A clean result can miss other conflicts.
-- **Focus on a pull request** with [two snapshots](compare-snapshots.md). The unreleased Action option checks each disagreement within a rule, hides unchanged evidence and flags lost guide coverage. Try `python3 examples/compare_snapshots.py --grouped` locally.
+- **Focus on a pull request** with [two snapshots](compare-snapshots.md). The Action checks each disagreement within a rule, hides unchanged evidence and flags lost guide coverage. Try `python3 examples/compare_snapshots.py --grouped` locally.
 - **Evaluate a detector** with the [interactive scorecard](https://aditi-p31.github.io/context-clash/). Compare your predictions against three published baselines on 149 held-out file pairs. The CSV stays in your browser.
 
 In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independently reviewed 241 pairs of coding-agent instructions across 128 repositories. The study estimates that roughly one in five eligible repositories has a cross-tool conflict. These new rules were developed after the study.
@@ -21,7 +21,7 @@ In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independen
 
 ## Review a repository
 
-Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
+Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.5.1/downloads/v0.5.1/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
 
 **Use a private terminal.** Even with `--html`, the CLI prints evidence lines to standard output. Skipped paths can appear on standard error.
 
@@ -33,7 +33,7 @@ Open `review.html`. Select a finding, read both source lines, then check whether
 
 ### Pre-commit hook details
 
-The [hook](install.md#optional-pre-commit-hook) has its own environment and works without a separate CLI installation. A matching guide or `package.json` triggers one project scan. This lets the hook compare an edit with unchanged guides and notice when a package script changes. It reads the working tree visible to the hook, including recognized untracked and ignored guides. If no path matches, pre-commit skips the hook.
+The [hook](install.md#optional-pre-commit-hook) checks the original five guide families in its own environment. Run `context-clash .` separately to check all supported agents. A matching guide or `package.json` triggers one project scan. This lets the hook compare an edit with unchanged guides and notice when a package script changes. It reads the working tree visible to the hook, including recognized untracked and ignored guides. If no path matches, pre-commit skips the hook.
 
 The hook shows only status and counts. Anyone with access to the logs can see those counts. Coverage notes count generated sections and possible guide-loading issues separately from conflict candidates and scan limitations. All three are advisory, as is a lack of comparable pairs. An installation or execution error can stop the commit. A quiet review can still miss conflicts.
 
@@ -89,7 +89,7 @@ For a wider review, omit `--focus`. The checker runs the rules and adds possible
 python3.12 -m venv .venv-semantic
 .venv-semantic/bin/python -m pip install -r requirements-semantic.txt
 PY=.venv-semantic/bin/python
-APP=downloads/v0.4.0/context-clash-review.pyz
+APP=downloads/v0.5.1/context-clash-review.pyz
 MODELS="$HOME/.context-clash-models"
 "$PY" -I "$APP" --setup-semantic "$MODELS"
 ```
@@ -178,11 +178,11 @@ Removing only the backticks around one assignment can hide the warning even if t
 
 - **Strong** marks a direct pattern such as the same command being required and prohibited. Context can still make both instructions correct.
 - **Review** marks possible differences in tasks, runtime versions, package managers, framework choices, branches, file policies, naming or validation. The checker also compares import boundaries, file types, protected artifacts, writing languages, API success codes, final container images, locale catalogs and tenant filters. Follow the suggested check before changing a guide.
-- **Exclusive outputs (unreleased)** can flag two directives such as “Save the audit log only as `out/audit.csv`” and “Store the audit log exclusively at `logs/audit.csv`”. The check compares literal relative filenames for a matching named output and section within the same guide root. It skips indented lines and lists with differing introductions. Confirm the workflow and working directory before changing either guide. Templates, aliases and other wording can escape this check.
-- **Package managers in plain sentences (unreleased)** gives a review finding when one guide says “Use pnpm.” and the other says “Use yarn.” It reads short sentences, install commands such as `npm ci`, and shell blocks. It covers npm, pnpm, yarn and bun for JavaScript, and uv, poetry, pdm, pipenv and pip for Python. It skips sentences with a condition, an “or”, or another purpose such as publishing. It also reads what stands around the sentence or command: the text before it (“Go to `website/`.”), the sentence after it (“Only the docs need it.”) and a tag such as `<example>` around it. A command in a shell block counts only if the comments next to it hold plain install words, as in “# install dependencies”. A guide that lets the reader choose (“npm or yarn”, “any package manager works”) gets no finding from this rule for that language.
-- **Indentation (unreleased)** gives a review finding for two different answers, such as “Use 2 spaces.” and “Use tabs.” If one line or its heading names a language, a file type or a folder, the other must name the same one.
-- **Quotes (unreleased)** does the same for “Use single quotes.” and “Use double quotes.”
-- **Semicolons (unreleased)** does the same for “No semicolons.” and “Always use semicolons.”
+- **Exclusive outputs** can flag two directives such as “Save the audit log only as `out/audit.csv`” and “Store the audit log exclusively at `logs/audit.csv`”. The check compares literal relative filenames for a matching named output and section within the same guide root. It skips indented lines and lists with differing introductions. Confirm the workflow and working directory before changing either guide. Templates, aliases and other wording can escape this check.
+- **Package managers in plain sentences** can trigger a review when one guide says “Use pnpm.” and the other says “Use yarn.” It reads short sentences, install commands such as `npm ci`, and shell blocks. It covers npm, pnpm, yarn and bun for JavaScript, and uv, poetry, pdm, pipenv and pip for Python. It skips sentences with a condition, an “or”, or another purpose such as publishing. It also reads what stands around the sentence or command: the text before it (“Go to `website/`.”), the sentence after it (“Only the docs need it.”) and a tag such as `<example>` around it. A command in a shell block counts only if the comments next to it hold plain install words, as in “# install dependencies”. A guide that lets the reader choose (“npm or yarn”, “any package manager works”) gets no finding from this rule for that language.
+- **Indentation** gives a review finding for two different answers, such as “Use 2 spaces.” and “Use tabs.” If one line or its heading names a language, a file type or a folder, the other must name the same one.
+- **Quotes** can conflict in rules such as “Use single quotes.” and “Use double quotes.”
+- **Semicolons** can conflict in rules such as “No semicolons.” and “Always use semicolons.”
 - **Semantic** marks text selected by two local models. [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) retrieves passages about a similar task. [DeBERTa](https://huggingface.co/cross-encoder/nli-deberta-v3-small) checks for contradiction in both directions. JSON includes diagnostic scores. Neither score estimates the probability of a project conflict.
 - **Related** appears only with `--broad`. The checker adds at most one pair of related passages where the default rules found nothing. This can surface paraphrases and compatible instructions alike.
 
