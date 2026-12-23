@@ -1,12 +1,12 @@
 # Show findings in code scanning
 
-GitHub can show each conflict as an alert beside the line it is about. GitLab can show it in the merge request. Context Clash writes the file that both need.
+GitHub can show each conflict as an alert beside the line it is about. GitLab can show it in the merge request. Context Clash writes the file that each of them needs.
 
-This is newer than v0.4.0. The files were checked against the SARIF 2.1.0 schema, but the workflow below has not been run on GitHub yet, and the GitLab job has not been run on GitLab.
+This is new and has not been run on GitHub or GitLab yet. [Tell us](https://github.com/aditi-p31/context-clash/issues/new) how it goes.
 
 ## On GitHub
 
-Save this as `.github/workflows/context-clash.yml`. Replace `REVISION` with the full ID of the newest [commit](https://github.com/aditi-p31/context-clash/commits/main).
+Code scanning works in public repositories, and in private ones with GitHub Code Security. Save this as `.github/workflows/context-clash.yml`. If your default branch is not `main`, change that name too:
 
 ```yaml
 name: Review agent instructions
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: aditi-p31/context-clash@REVISION
+      - uses: aditi-p31/context-clash@0347aed2c05300a693eaea715ae4925a8e0ee325
         with:
           agents: all
           sarif-file: context-clash.sarif
@@ -40,11 +40,11 @@ jobs:
           sarif_file: context-clash.sarif
 ```
 
-The alerts name the files, the lines and the rule. They never quote your guides. To stop the build on a clear conflict, add `fail-on: strong` under `agents: all`.
+The uploaded file holds file names, line numbers and rule names, never the text of your guides. To stop the build on a clear conflict, add `fail-on: strong` under `agents: all`.
 
 ## On your computer or in GitLab
 
-Get the source with `git clone https://github.com/aditi-p31/context-clash.git`, then run in that folder:
+Get the source with `git clone https://github.com/aditi-p31/context-clash.git`, then run in that folder. Use a new file name each time:
 
 ```sh
 python3 clash_options.py /path/to/project --sarif context-clash.sarif
@@ -55,9 +55,8 @@ For GitLab, copy the [ready job](sarif-reference.md#gitlab-job).
 
 ## Good to know
 
-- **No upload after a partial scan.** If a guide could not be read, the step fails and older alerts stay open.
-- **At least two guides are needed.** With fewer there is nothing to compare.
+- **The workflow uploads nothing after a partial scan.** If a guide was not read, for example because `CLAUDE.md` is a link, the step fails and older alerts stay open.
+- **You need at least two guides.** With fewer, the workflow uploads an empty result, and with `fail-on` the step fails.
 - **A closed alert is not proof of a fix.** Renaming a guide can close it too.
-- **The upload step logs one warning per finding.** It is about fingerprints and is not an error.
 
 **More:** [every option, limit and field](sarif-reference.md)

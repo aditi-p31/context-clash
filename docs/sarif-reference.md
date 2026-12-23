@@ -82,7 +82,7 @@ The GitLab file has no place for the selection or for `--root-only`. By the [Cod
 
 ## GitHub workflow
 
-The Action has an optional input named `sarif-file`. It creates that file in the workspace. A later step can upload it. Replace `REVISION` with a full commit SHA of Context Clash that has this input. The v0.4.0 tag does not have it.
+The Action has an optional input named `sarif-file`. It creates that file in the workspace. A later step can upload it. The commit in this workflow has the input. The v0.4.0 tag does not have it.
 
 ```yaml
 name: Review agent instructions
@@ -106,7 +106,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: aditi-p31/context-clash@REVISION
+      - uses: aditi-p31/context-clash@0347aed2c05300a693eaea715ae4925a8e0ee325
         with:
           fail-on: strong
           agents: all

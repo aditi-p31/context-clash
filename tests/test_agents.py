@@ -278,7 +278,7 @@ class TableTests(Project):
 
     def test_the_short_guide_shows_what_the_command_prints(self):
         text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")
-        self.assertIn(f"# Check the guides of {sum(bool(a.reads) for a in clash_agents.AGENTS)} coding agents\n", text)
+        self.assertIn(f"in the project files of {sum(bool(a.reads) for a in clash_agents.AGENTS)} coding agents", text)
         self.assertIn(f"read on {clash_agents.VERIFIED}.", text)
         self.put("AGENTS.md", "# Setup\n\nAlways use pnpm for dependencies.\n")
         self.put(".clinerules/setup.md", "# Cline rules\n\nThis project requires yarn.\n")

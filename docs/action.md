@@ -51,12 +51,12 @@ Add this under the Context Clash step, at the same indentation as `uses`:
 `strong` stops on the clearest matches, such as "always use pnpm" against "requires yarn". `any` stops on every finding. Both also stop when the status is not `complete`.
 
 <a name="compare-two-snapshots"></a>
-## Newer than v0.4.0
+## Coming in the next release
 
-These are in the source and not in a release yet:
+You can use these today from the source:
 
 - [Show only new conflicts](compare-snapshots.md), and hide what was there before.
-- [Read the guides of 30 coding agents](agent-files.md), such as Cline, Kiro and Roo Code.
+- [Check the files of 30 coding agents](agent-files.md), such as Cline, Kiro and Roo Code.
 - [Show findings in GitHub code scanning](sarif.md) as alerts beside the code.
 
 ## Keep it safe
