@@ -6,7 +6,7 @@ import sys
 from itertools import combinations
 from pathlib import Path
 
-from clash_compare import PackageEvidence, compare
+from clash_compare import PackageEvidence, compare, older_rules, without_repeats
 from clash_facts import parse_document
 from clash_generated import generated_notes
 from clash_inputs import (
@@ -21,7 +21,7 @@ from clash_inputs import (
 from clash_loading import loading_notes
 from clash_markdown import related_directories, scopes_overlap
 
-VERSION = "0.4.1.dev6"
+VERSION = "0.4.1.dev7"
 __all__ = ["MAX_BYTES", "VERSION", "discover_documents", "main", "review_edits", "review_pair", "scan_documents"]
 MAX_ALERTS = 2_000
 MAX_SEMANTIC_PAIRS = 128
@@ -71,7 +71,8 @@ def review_pair(left_path, left_text, right_path, right_text, *, broad=False, se
         return []
     found = compare(paths, left, right)
     if semantic is not None:
-        found.extend(semantic.review(paths, (left_text, right_text), found))
+        found.extend(semantic.review(paths, (left_text, right_text), older_rules(found)))
+        found = without_repeats(found, left, right)
     return found
 
 
@@ -82,7 +83,7 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
               for path, body in documents.items()}
     manifests = PackageEvidence(root) if root is not None else None
     results, pairs, excluded, partial = [], [], 0, list(skipped)
-    scored, over_budget = 0, 0
+    scored, over_budget, counted = 0, 0, 0
     prior = semantic.shortlisted if semantic is not None else 0
     for name, doc in parsed.items():
         if doc.long_lines:
@@ -105,11 +106,17 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
             findings = compare((a, b), left, right, manifests, explicit=explicit, selected=lines)
             if semantic is not None:
                 if scored < MAX_SEMANTIC_PAIRS:
-                    findings.extend(semantic.review((a, b), (documents[a], documents[b]), findings))
+                    findings.extend(semantic.review((a, b), (documents[a], documents[b]), older_rules(findings)))
+                    findings = without_repeats(findings, left, right)
                     scored += 1
                 else:
                     over_budget += 1
-            if len(results) + len(findings) > MAX_ALERTS:
+            # The plain-sentence rules have their own limit. They cannot stop a scan.
+            older = older_rules(findings)
+            counted += len(older)
+            if len(results) - counted + len(findings) > MAX_ALERTS:
+                findings = older
+            if counted > MAX_ALERTS:
                 partial.append({"path": ".", "reason": "too many matches, scan a smaller directory"})
                 break
             results.extend(findings)

@@ -2,7 +2,7 @@
 
 from itertools import product
 
-from clash_compare import PackageEvidence, _comparisons, compare, package_scripts
+from clash_compare import PackageEvidence, _comparisons, compare, older_rules, package_scripts, without_repeats
 from clash_facts import Document, parse_document
 from context_clash_review import MAX_ALERTS
 
@@ -69,7 +69,7 @@ def observations(report, documents, root):
     parsed = {path: parse_document(text) for path, text in documents.items()}
     manifests = SnapshotPackages(root)
     results = []
-    checks = 0
+    checks = counted = 0
     for a, b in report["pairs"]:
         if documents[a] == documents[b]:
             continue
@@ -85,9 +85,11 @@ def observations(report, documents, root):
                 private = manifests.definitions if item["rule"] == "script-name" else ()
                 item["_context"] = (left.globs, right.globs, context, private)
                 matches.append(item)
-                if len(results) + len(matches) > MAX_ALERTS:
+                counted += len(older_rules([item]))
+                if counted > MAX_ALERTS:
                     raise EvidenceUnavailable("evidence-limit")
         # Preserve the whole-pair suppressions in clash_compare.compare.
+        matches = without_repeats(matches, left, right)
         headless = any(m["rule"] == "script-name" and "headless" in m["reason"].lower()
                        for m in matches)
         file_types = {tuple(e["line"] for e in m["evidence"])

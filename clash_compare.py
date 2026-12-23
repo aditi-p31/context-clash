@@ -11,7 +11,7 @@ from clash_facts import SCOPE, package_context, scope_of
 from clash_inputs import _read
 from clash_markdown import UNKNOWN_DIRECTORY, file_root, scopes_overlap
 from clash_paths import path_rules
-from clash_policies import policy_difference
+from clash_policies import PLAIN_RULES, plain_difference, policy_difference, same_place
 
 
 _PACKAGE_PATH = (r"(?P<quote>`?)(?:\./)?(?P<path>(?:packages|apps|services|libs)/"
@@ -198,6 +198,8 @@ def difference(topic, a, b, paths, manifests):
         return
     if x == y or (topic == "toolchain" and x.casefold() == y.casefold()):
         return
+    if topic == "plain":
+        return plain_difference(a, b)
     if topic.startswith("data-"):
         return artifact_difference(topic, a, b)
     if topic in {"import-policy", "file-type", "protected-object", "writing-language", "http-response", "final-image"}:
@@ -295,6 +297,9 @@ def _single_settings(facts):
 
 
 def _comparisons(topic, left, right, paths):
+    if topic == "plain":
+        yield from same_place(paths, left, right, scope_of)
+        return
     if topic == "test-environment":
         left, right = _single_settings(left), _single_settings(right)
     locations = _locations(topic, paths, left, right)
@@ -313,6 +318,52 @@ def _comparisons(topic, left, right, paths):
             for b in right:
                 if overlap(a, b, locations):
                     yield a, b
+
+
+def older_rules(results):
+    return [item for item in results if item["rule"] not in PLAIN_RULES]
+
+
+def _answers(item, left, right):
+    """The two answers that a plain finding compares."""
+    first, second = (e["line"] for e in item["evidence"])
+    for (topic, subject), facts in left.facts.items():
+        if topic == "plain" and (subject == item["rule"] or f" {subject} package" in item["reason"]):
+            a = next((a for a in facts if a.source.number == first), None)
+            b = next((b for b in right.facts.get((topic, subject), ()) if b.source.number == second), None)
+            if a and b:
+                return a, b
+    return None
+
+
+def _repeats(item, answers, other):
+    """Does another finding already report the conflict behind this plain one?"""
+    lines, others = ([e["line"] for e in result["evidence"]] for result in (item, other))
+    if lines == others:
+        return True
+    if not answers:
+        return False
+    a, b = answers
+    # Other lines of the two guides can say the same as the cited ones.
+    if others[0] in a.lines and others[1] in b.lines:
+        return True
+    if other["rule"] == "exclusive-package-manager":
+        return f"different {a.subject} managers" in other["reason"]
+    # A ban on one of the two managers, or on its install command, is the same conflict.
+    return bool(other["rule"] in {"package-ban", "command-polarity", "command-replaced"} and re.search(
+        rf"prohibits (?:{a.value}|{b.value})\.|‘(?:{a.value}|{b.value})(?: (?:install|ci|i|sync)\b[^’]*)?’",
+        other["reason"]))
+
+
+def without_repeats(results, left, right):
+    """One conflict gives one finding. A plain finding gives way to every other rule."""
+    kept = older_rules(results)
+    for item in results:
+        if item["rule"] in PLAIN_RULES:
+            answers = _answers(item, left, right)
+            if not any(_repeats(item, answers, other) for other in kept):
+                kept.append(item)
+    return kept
 
 
 def compare(paths, left, right, manifests=None, explicit=False, *, selected=None):
@@ -362,7 +413,8 @@ def compare(paths, left, right, manifests=None, explicit=False, *, selected=None
     # a second, less specific alert about the suite names.
     if any(r["rule"] == "script-name" and "headless" in r["reason"].lower() for r in results):
         results = [r for r in results if not (r["rule"] == "toolchain" and "browser tests" in r["reason"])]
-    if not results and left.claims and right.claims:
+    results = without_repeats(results, left, right)
+    if not older_rules(results) and left.claims and right.claims:
         match = strongest_related(left, right)
         if match:
             reason, a, b = match
@@ -372,4 +424,5 @@ def compare(paths, left, right, manifests=None, explicit=False, *, selected=None
                 "check": "Compare the subject, conditions and exceptions. Both directions may be valid.",
                 "evidence": [a.evidence(paths[0]), b.evidence(paths[1])],
             })
+            results = without_repeats(results, left, right)
     return sorted(results, key=lambda r: r["confidence"] != "strong")

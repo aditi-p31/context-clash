@@ -10,7 +10,7 @@ from clash_commands import NEGATIVE, commands, managers
 from clash_contrast import claim, index_claims
 from clash_markdown import MAX_LINE, Passage, front_matter, passages
 from clash_paths import extract_paths
-from clash_policies import policy_facts
+from clash_policies import PlainSentences, policy_facts
 
 
 @dataclass(frozen=True)
@@ -21,6 +21,7 @@ class Fact:
     source: Passage
     scope: tuple[frozenset, ...]
     directory: str = ""
+    lines: frozenset = frozenset()
 
 
 @dataclass
@@ -298,6 +299,7 @@ def parse_document(text, *, broad=False, preferred=()):
     seen = {}
     path_lines = []
     claims = []
+    plain = PlainSentences(lines, first, scope_of)
     # Several sentences can share a physical line. Count a line only once
     # and only if the Markdown reader couldn't expose a usable passage.
     oversized = {n for n, line in enumerate(lines, 1) if len(line) > MAX_LINE}
@@ -349,6 +351,10 @@ def parse_document(text, *, broad=False, preferred=()):
                 continue
             seen[key] = (bucket, len(bucket))
             bucket.append(Fact(kind, subject, value, p, scope, directory))
+        plain.read(p)
+    # These come last and never use up the limits of the rules above.
+    for subject, value, p, places, numbers in plain.answers(preferred):
+        by_task.setdefault(("plain", subject), []).append(Fact("plain", subject, value, p, places, lines=numbers))
     path_policies = extract_paths(path_lines)
     return Document(globs, by_task, len(oversized),
                     truncated or len(path_policies) > 64, bool(lines and lines[0].strip() == "---" and not globs),

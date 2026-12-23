@@ -2,6 +2,8 @@
 
 from functools import lru_cache, partial
 
+from clash_compare import older_rules
+from clash_policies import PLAIN_RULES
 from clash_semantic import _lookup_terms, _search_passages, focus_documents
 
 MAX_QUERIES = 24
@@ -79,7 +81,7 @@ def combine_review(documents, selected, reviewer, scan, lookup):
 
     findings = [item for item in scan["candidates"]
                 if any(n in selected.get(path, ()) for path, n in key(item))]
-    checked = {key(item) for item in findings}
+    checked = {key(item) for item in older_rules(findings)}
     # A full scan may stop early at its alert limit. Keep the additional
     # pairs visited by lookup so every excerpt in a partial report has a source.
     pairs = {frozenset(pair) for pair in scan["pairs"]}
@@ -99,6 +101,8 @@ def combine_review(documents, selected, reviewer, scan, lookup):
         if candidate:
             findings.append(candidate)
             extra += 1
+    older = {key(item) for item in older_rules(findings)}
+    findings = [item for item in findings if item["rule"] not in PLAIN_RULES or key(item) not in older]
     seen = {key(item) for item in findings}
     related = []
     for match in lookup["matches"]:
