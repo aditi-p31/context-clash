@@ -264,11 +264,9 @@ class SarifTests(Project):
         """Run the line of the guide. The report stays when the gate stops the job, and only then or on success."""
         text = (ROOT / "docs/sarif-reference.md").read_text(encoding="utf-8")
         job = text.split("## GitLab job")[1].split("```yaml\n")[1].split("```")[0]
-        line = re.search(r"(?m)^    - (python3 .*)$", job)[1]
-        self.assertIn('"$CONTEXT_CLASH_DIR/clash_options.py" . ', line)
-        self.assertRegex(job, r"(?m)^    CONTEXT_CLASH_DIR: /")
+        line = re.search(r"(?m)^    - (context-clash \. .*)$", job)[1]
+        self.assertIn(f"- python3 -m pip install context-clash=={review.VERSION}\n", job)
         self.assertIn("--fail-on strong", line)
-        self.assertIn("**outside the project**", text)
         for name, texts, code, kept in (("strong", ("Run `npm ci`.\n", "Never run `npm ci`.\n"), 1, True),
                                         ("none", ("Be brief.\n", "Be brief.\n"), 0, True),
                                         ("one", ("Be brief.\n",), 2, False),
@@ -277,7 +275,7 @@ class SarifTests(Project):
                 for guide, content in zip(("AGENTS.md", "CLAUDE.md"), texts):
                     self.put(f"{name}/{guide}", content)
                 env = dict(os.environ, CONTEXT_CLASH_DIR=str(ROOT), PYTHONDONTWRITEBYTECODE="1", PY=sys.executable)
-                result = subprocess.run(["sh", "-e", "-c", line.replace("python3", '"$PY"', 1)], env=env, text=True,
+                result = subprocess.run(["sh", "-e", "-c", line.replace("context-clash", '"$PY" "$CONTEXT_CLASH_DIR/clash_options.py"', 1)], env=env, text=True,
                                         cwd=str(self.root / name), capture_output=True, timeout=60, check=False)
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertIn(f"Guides read: {1 if name in ('one', 'partial') else 2}.", result.stdout)

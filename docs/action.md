@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - id: clash
-        uses: aditi-p31/context-clash@v0.4.0
+        uses: aditi-p31/context-clash@v0.5.0
 ```
 
 Open the workflow run on GitHub to see the result. The summary shows file names and line numbers, never the text of your guides.
@@ -51,11 +51,8 @@ Add this under the Context Clash step, at the same indentation as `uses`:
 `strong` stops on the clearest matches, such as "always use pnpm" against "requires yarn". `any` stops on every finding. Both also stop when the status is not `complete`.
 
 <a name="compare-two-snapshots"></a>
-## Coming in the next release
+## More it can do
 
-You can use these today from the source:
-
-- Find everyday wording, such as "Use pnpm." against "Use yarn." The [single file](../README.md#try-it-on-your-project) already does.
 - [Show only new conflicts](compare-snapshots.md), and hide what was there before.
 - [Check the files of 30 coding agents](agent-files.md), such as Cline, Kiro and Roo Code.
 - [Show findings in GitHub code scanning](sarif.md) as alerts beside the code.
@@ -64,7 +61,7 @@ You can use these today from the source:
 
 - Keep `on: pull_request`. Do not use `pull_request_target`, and give this job no secrets.
 - Do not use `uses: ./`. It would run code from the pull request.
-- Want a fixed version? Replace `v0.4.0` with the full commit of the [release](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0).
+- Want a fixed version? Replace `v0.5.0` with the full commit of the [tag](https://github.com/aditi-p31/context-clash/tree/v0.5.0).
 - Everyone who can see the workflow run can see the file names. If they are private, use the [pre-commit hook](install.md#optional-pre-commit-hook), which prints only counts.
 
 **More:** [all outputs, examples and what the job can reveal](action-details.md)

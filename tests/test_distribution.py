@@ -23,7 +23,7 @@ class DistributionTests(unittest.TestCase):
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         project = metadata["project"]
         self.assertEqual(project["version"], VERSION)
-        self.assertEqual(project["scripts"], {"context-clash": "context_clash_review:main"})
+        self.assertEqual(project["scripts"], {"context-clash": "clash_options:run"})
         self.assertEqual(project["dependencies"], [])
         with tempfile.TemporaryDirectory() as temp:
             package = Path(temp) / "checker.pyz"

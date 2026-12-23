@@ -4,22 +4,19 @@ New here? Start with the [short guide](agent-files.md).
 
 Context Clash reads the project guides of the agents in this table. The table in `clash_agents.py` drives discovery, `--list-agents`, `--agents`, the loading notes and the `agents` input of the Action. The dates say when each page was read. They do not say that the agent itself was run. No agent was run for this table.
 
-First get a Context Clash checkout. These two lines go away when the installed command has the options.
+You need version 0.5.0 or newer:
 
 ```sh
-git clone https://github.com/aditi-p31/context-clash.git
-cd context-clash
+pip install -U context-clash
 ```
-
-Run the commands on this page from there. `clash_options.py` accepts every option of `context_clash_review.py` as well.
 
 ```sh
-python3 clash_options.py --list-agents
-python3 clash_options.py /path/to/project
-python3 clash_options.py /path/to/project --agents cline,codex
+context-clash --list-agents
+context-clash .
+context-clash . --agents cline,codex
 ```
 
-The installed `context-clash` command, `context_clash_review.py` and the commit hook do not use this table yet. They read the files that they read before. The Action uses it only if the workflow sets the input `agents`. See [the Action guide](action-details.md#read-more-agents-and-write-a-sarif-file).
+The commit hook does not use this table. It reads the files of the original five families. The Action uses it only if the workflow sets the input `agents`. See [the Action guide](action-details.md#read-more-agents-and-write-a-sarif-file).
 
 `--list-agents` prints the table. Add `--format json` for a program. There the key `pages_read` holds the date. `--agents` limits a review to the guides that the named agents read. It also takes common long names, such as `openai-codex`, `augment-code` and `github-copilot`. A word that it does not know is refused and named in the message. If the named agents read no guide, the report says so. `--agents all` names every agent. It reads the same guides as a scan without `--agents`, and it judges each pair by the pages of the agents, as [Scope](#scope) says. `--root-only` still reviews only the original root files. It can be combined with `--agents`. It then does not see that an agent leaves a guide out because of a file that is not among them, such as `AGENTS.override.md`.
 
@@ -252,7 +249,7 @@ These six notes are new. They are not conflicts. With `--agents`, a note about a
 - `agent-header-loads` says that the header of a rule file does not look like valid YAML, and that the page of a named agent says that the rule then loads without a limit.
 - `agent-header-unclear` says that the header may not be valid YAML and that its scope stays unclear, because the page is silent or because the tool cannot tell whether the header parses. Both need `--agents`.
 
-This is real output from a synthetic project with three guides. The command was `python3 clash_options.py demo --agents kiro,codex`.
+This is real output from a synthetic project with three guides. The command was `context-clash demo --agents kiro,codex`.
 
 ```text
 Guides and the agents that read them.

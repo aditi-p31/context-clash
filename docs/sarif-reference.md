@@ -8,24 +8,23 @@ Context Clash can write its findings as a SARIF 2.1.0 file or as a GitLab Code Q
 
 ## Create a file
 
-First get a Context Clash checkout. These two lines go away when the installed command has the options.
+You need version 0.5.0 or newer:
 
 ```sh
-git clone https://github.com/aditi-p31/context-clash.git
-cd context-clash
+pip install -U context-clash
 ```
 
-Run the commands on this page from there. Each output file must be new.
+Each output file must be new.
 
 ```sh
-python3 clash_options.py /path/to/project --sarif context-clash.sarif
-python3 clash_options.py /path/to/project --gitlab context-clash.json
+context-clash . --sarif context-clash.sarif
+context-clash . --gitlab context-clash.json
 ```
 
 The normal report still goes to the terminal, and it quotes guide lines. In a shared log add `--counts-only`. It prints one line with the status and the counts.
 
 ```sh
-python3 clash_options.py /path/to/project --sarif context-clash.sarif --counts-only --fail-on strong
+context-clash . --sarif context-clash.sarif --counts-only --fail-on strong
 ```
 
 This is real output of that command for a synthetic project with three guides and two findings.
@@ -43,7 +42,7 @@ Exit code 2 means that the scan was incomplete or had no pair to compare. The fi
 If you scan a folder inside a repository, give its place with `--path-prefix`. The paths in the file then start at the repository root. Without the option the command refuses to write a file for a folder inside a Git checkout, because it would look like a file for the whole repository.
 
 ```sh
-python3 clash_options.py apps/web --sarif web.sarif --path-prefix apps/web
+context-clash apps/web --sarif web.sarif --path-prefix apps/web
 ```
 
 Each of these options can be given once. The name `package.json` is refused for `--gitlab`, because a later scan would read that file. A call that scans nothing, such as `--list-agents`, `--help` or `--version`, is refused together with `--sarif`, `--gitlab` or `--html` with exit code 2.
@@ -82,7 +81,7 @@ The GitLab file has no place for the selection or for `--root-only`. By the [Cod
 
 ## GitHub workflow
 
-The Action has an optional input named `sarif-file`. It creates that file in the workspace. A later step can upload it. The commit in this workflow has the input. The v0.4.0 tag does not have it.
+The Action has an optional input named `sarif-file`. It creates that file in the workspace. A later step can upload it. It needs v0.5.0 or newer.
 
 ```yaml
 name: Review agent instructions
@@ -106,7 +105,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: aditi-p31/context-clash@0347aed2c05300a693eaea715ae4925a8e0ee325
+      - uses: aditi-p31/context-clash@v0.5.0
         with:
           fail-on: strong
           agents: all
@@ -136,14 +135,14 @@ A closed alert is not proof of a fix. A renamed guide or a changed scope can als
 
 ## GitLab job
 
-This job was not run on GitLab. Its command line was run locally on synthetic projects. It needs a copy of the Context Clash source in the image or from an earlier step. Set `CONTEXT_CLASH_DIR` to its folder, **outside the project**. Inside the project, the example guides of Context Clash would be scanned and compared with yours.
+This job was not run on GitLab. Its command line was run locally on synthetic projects. It installs Context Clash from PyPI.
 
 ```yaml
 context-clash:
-  variables:
-    CONTEXT_CLASH_DIR: /opt/context-clash
+  image: python:3.12-slim
   script:
-    - python3 "$CONTEXT_CLASH_DIR/clash_options.py" . --gitlab context-clash.json --counts-only --fail-on strong || { code=$?; [ $code -eq 1 ] || rm -f context-clash.json; exit $code; }
+    - python3 -m pip install context-clash==0.5.0
+    - context-clash . --gitlab context-clash.json --counts-only --fail-on strong || { code=$?; [ $code -eq 1 ] || rm -f context-clash.json; exit $code; }
   artifacts:
     when: always
     reports:

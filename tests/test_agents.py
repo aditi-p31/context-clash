@@ -267,14 +267,14 @@ class TableTests(Project):
                             ("github-copilot", "copilot"), ("xai-grok-build", "grok"), ("jetbrains-junie", "junie")):
             self.assertEqual(clash_agents.parse_agents(name), (agent,))
 
-    def test_both_guides_start_with_the_checkout(self):
-        for name, first in (("agent-files-reference.md", "python3 clash_options.py --list-agents"),
-                            ("sarif-reference.md", "python3 clash_options.py /path/to/project --sarif context-clash.sarif")):
+    def test_both_guides_start_with_the_install(self):
+        for name, first in (("agent-files-reference.md", "context-clash --list-agents"),
+                            ("sarif-reference.md", "context-clash . --sarif context-clash.sarif")):
             text = (ROOT / "docs" / name).read_text(encoding="utf-8")
             blocks = re.findall(r"(?ms)^```sh\n(.*?)^```", text)
-            self.assertEqual(blocks[0], "git clone https://github.com/aditi-p31/context-clash.git\ncd context-clash\n")
+            self.assertEqual(blocks[0], "pip install -U context-clash\n")
             self.assertTrue(blocks[1].startswith(first))
-            self.assertIn("These two lines go away when the installed command has the options.", text)
+            self.assertNotIn("clash_options.py", text)
 
     def test_the_short_guide_shows_what_the_command_prints(self):
         text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")

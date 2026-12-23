@@ -1,0 +1,16 @@
+# Context Clash changes
+
+## 0.5.0
+
+- Install it with `pip install context-clash`.
+- Reads the guides of [30 coding agents](docs/agent-files.md), such as Cline, Kiro and Roo Code. Use `--agents` to check only yours.
+- Finds everyday sentences, such as "Use pnpm." against "Use yarn."
+- Writes files for [GitHub code scanning and GitLab](docs/sarif.md).
+- Prints only counts with `--counts-only`, for shared logs.
+- The GitHub Action can [show only new conflicts](docs/compare-snapshots.md) of a pull request.
+
+More guides are read than in 0.4.0, so a project can get new findings.
+
+## 0.4.0 and earlier
+
+See the [releases](https://github.com/aditi-p31/context-clash/releases).

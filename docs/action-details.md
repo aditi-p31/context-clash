@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - id: clash
-        uses: aditi-p31/context-clash@v0.4.0
+        uses: aditi-p31/context-clash@v0.5.0
 ```
 
 For an immutable pin, replace `v0.4.0` with the full commit SHA you verified in the [Context Clash release](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0). GitHub explains [how to pin third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
@@ -97,15 +97,15 @@ The log records aggregate counts and status. The summary can reveal relative fil
 
 ## Read more agents and write a SARIF file
 
-The source has two more inputs. Both are empty by default, and the v0.4.0 tag does not have them. They were tested as local runs of the Action's script and not on GitHub.
+Two more inputs need v0.5.0 or newer. Both are empty by default. They were tested as local runs of the Action's script and not on GitHub.
 
 - `agents` reads the guides of more coding agents. Use `all`, or a list such as `cline,codex`. If it is empty, the Action reads the same files as before. See [which agent reads which guide](agent-files-reference.md). More guides can bring new findings, so a `fail-on` setting can stop a job that passed before.
 - `sarif-file` creates a file for code scanning. If the scan is incomplete, no file is written and the step fails with exit code 2, also with `fail-on: never`. See [the code scanning guide](sarif.md).
 
-To get the same findings locally, run the command with the same list from a Context Clash checkout. `context_clash_review.py` does not read the added files.
+To get the same findings locally, run the command with the same list.
 
 ```sh
-python3 -B clash_options.py /path/to/project --agents all --fail-on strong
+context-clash . --agents all --fail-on strong
 ```
 
 ## Test without GitHub

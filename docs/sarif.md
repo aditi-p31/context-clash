@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: aditi-p31/context-clash@0347aed2c05300a693eaea715ae4925a8e0ee325
+      - uses: aditi-p31/context-clash@v0.5.0
         with:
           agents: all
           sarif-file: context-clash.sarif
@@ -44,11 +44,11 @@ The uploaded file holds file names, line numbers and rule names, never the text 
 
 ## On your computer or in GitLab
 
-Get the source with `git clone https://github.com/aditi-p31/context-clash.git`, then run in that folder. Use a new file name each time:
+Run `pip install context-clash`, then this in your project folder. Use a new file name each time:
 
 ```sh
-python3 clash_options.py /path/to/project --sarif context-clash.sarif
-python3 clash_options.py /path/to/project --gitlab context-clash.json
+context-clash . --sarif context-clash.sarif
+context-clash . --gitlab context-clash.json
 ```
 
 For GitLab, copy the [ready job](sarif-reference.md#gitlab-job).

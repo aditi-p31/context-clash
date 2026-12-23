@@ -1,22 +1,22 @@
 # Install Context Clash
 
-Use Python 3.8 or newer and Git. Choose one command to install the checker from the `v0.4.0` tag in its own environment.
+You need Python 3.8 or newer. Choose one:
 
-**With uv**
-
-```sh
-uv tool install 'git+https://github.com/aditi-p31/context-clash.git@v0.4.0'
-```
-
-**With pipx**
-
-```sh
-pipx install 'git+https://github.com/aditi-p31/context-clash.git@v0.4.0'
-```
+| With | Command |
+|---|---|
+| pip | `pip install context-clash` |
+| uv, as a command | `uv tool install context-clash` |
+| uv, without an install | `uvx context-clash .` |
+| pipx | `pipx install context-clash` |
 
 After that it works offline.
 
-No internet on the computer, or you want the newest checks? Use the [single file](../README.md#try-it-on-your-project). It also finds everyday wording such as "Use pnpm.", which `v0.4.0` does not.
+**No internet on the computer?** Get the single file elsewhere and copy it over:
+
+```sh
+curl -LO https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.5.0/downloads/v0.5.0/context-clash-review.pyz
+python3 context-clash-review.pyz .
+```
 
 ## Review a project
 
@@ -25,7 +25,7 @@ context-clash --version
 context-clash .
 ```
 
-The first line prints `Context Clash 0.4.0`. The second checks the project folder you are in.
+The first line prints `Context Clash 0.5.0`. The second checks the project folder you are in.
 
 The output and the HTML report quote your guides, so keep them out of public logs. Next: [what the findings mean](reference.md#interpret-the-findings).
 
@@ -36,7 +36,7 @@ Add this to `.pre-commit-config.yaml` in your project. If the file already has a
 ```yaml
 repos:
   - repo: https://github.com/aditi-p31/context-clash
-    rev: v0.4.0
+    rev: v0.5.0
     hooks:
       - id: context-clash
 ```
@@ -50,10 +50,10 @@ pre-commit run context-clash --all-files
 
 The hook runs when a guide or a `package.json` changes, and checks the whole project once.
 
-It prints only counts, and a conflict does not stop your commit. To see the lines, run `context-clash .` or the [single file](../README.md#try-it-on-your-project).
+It prints only counts, and a conflict does not stop your commit. To see the lines, run `context-clash .` It also reads the rule files of [more agents](agent-files.md), which the hook does not.
 
 Details: [what the hook reads and counts](reference.md#pre-commit-hook-details).
 
-## Remove the CLI
+## Remove it
 
-Run `uv tool uninstall context-clash` or `pipx uninstall context-clash`. To stop the hook, remove its entry from `.pre-commit-config.yaml`.
+Run `pip uninstall context-clash`, `uv tool uninstall context-clash` or `pipx uninstall context-clash`. To stop the hook, remove its entry from `.pre-commit-config.yaml`.

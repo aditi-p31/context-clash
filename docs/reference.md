@@ -2,16 +2,16 @@
 
 Every option, rule and limit. New here? Start with the [front page](../README.md).
 
-**[Try Context Clash in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash)** · [Walkthrough](https://huggingface.co/spaces/aditiPatodiya/context-clash/blob/main/GUIDE.md) · **[Download v0.4.0](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.4.0/downloads/v0.4.0/context-clash-review.pyz)** · [What changed](https://github.com/aditi-p31/context-clash/releases/tag/v0.4.0) · [Conflict evaluation](../benchmarks/evaluation-v0.3.0.md) · [LLM evaluation toolkit](https://aditi-p31.github.io/llm-evaluation-toolkit/)
+**[Try Context Clash in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash)** · [Walkthrough](https://huggingface.co/spaces/aditiPatodiya/context-clash/blob/main/GUIDE.md) · **[Install](install.md)** · [What changed](../CHANGELOG.md) · [Conflict evaluation](../benchmarks/evaluation-v0.3.0.md) · [LLM evaluation toolkit](https://aditi-p31.github.io/llm-evaluation-toolkit/)
 
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
 - **Check a package change.** Switch between **Missing**, **Alias** and **Hook** in the browser. Then [replay the three cases offline](action-details.md#replay-a-package-change-offline) to see which checks would block a pull request. The [original interactive example](https://aditi-p31.github.io/context-clash/demo.html) shows the two guides together.
-- **Review a project** with the [offline checker](../downloads/v0.4.0/context-clash-review.pyz) or [download an example report](../downloads/v0.4.0/context-clash-demo.html).
+- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.4.0/context-clash-demo.html).
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
 - **Add it to a team workflow** with the [GitHub Action](action.md) or [pre-commit hook](install.md#optional-pre-commit-hook). Both are advisory by default. The hook reports counts and status. Action summaries can reveal relative paths. Run the full CLI privately because it can print guide text.
-- **Try the [0.4.1.dev7 advisory preview](../downloads/v0.4.1.dev7/context-clash-review.pyz)** for everyday sentences such as “Use pnpm.”, test settings and exclusive file destinations. It can catch instructions that send the same named report to two different files. Inspect the scope and intent manually. A clean result can miss other conflicts.
+- **It finds everyday sentences** such as “Use pnpm.”, test settings and exclusive file destinations. It can catch instructions that send the same named report to two different files. Inspect the scope and intent manually. A clean result can miss other conflicts.
 - **Focus on a pull request** with [two snapshots](compare-snapshots.md). The unreleased Action option checks each disagreement within a rule, hides unchanged evidence and flags lost guide coverage. Try `python3 examples/compare_snapshots.py --grouped` locally.
 - **Evaluate a detector** with the [interactive scorecard](https://aditi-p31.github.io/context-clash/). Compare your predictions against three published baselines on 149 held-out file pairs. The CSV stays in your browser.
 
@@ -162,7 +162,7 @@ npm run ui-test
 
 Both point to `apps/web/package.json`. Simple relative directory changes accumulate within a shell block and reset at the closing fence. The scanner reads the text without executing the commands. Inspect dynamic paths, parent directories, package-manager flags, conditional commands and shell variables manually. A matching pair of script bodies cannot establish runtime equivalence.
 
-**Source preview 0.4.1.dev6.** When one root guide uses `cd apps/web` and the other names the package in prose, a shared command in `apps/admin` can no longer hide a missing web alias. Use `python3 context_clash_review.py /path/to/project --fail-on any` from this checkout to try the rule. The v0.4.0 download predates this check. Keep findings advisory for uncertain locations.
+**New in 0.5.0.** When one root guide uses `cd apps/web` and the other names the package in prose, a shared command in `apps/admin` can no longer hide a missing web alias. Use `python3 context_clash_review.py /path/to/project --fail-on any` from this checkout to try the rule. The v0.4.0 download predates this check. Keep findings advisory for uncertain locations.
 
 **Compare the settings each guide requires for the same test job.** For example, one guide might say “Run the API integration tests with `TZ=UTC`.” Another might say “For the API integration tests, set `TZ=Europe/Paris`.” This preview flags the pair for review under `test-environment`. Confirm the target job, timezone and matrix entries with the team. This rule reads guide text. It does not run tests or inspect a job’s actual environment. Keep the full report private because it quotes the original lines.
 

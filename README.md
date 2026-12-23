@@ -9,8 +9,8 @@ AI coding tools look for different guide files, and the guides drift apart. We s
 You need Python 3.8 or newer. Run this in your project folder:
 
 ```sh
-curl -LO https://github.com/aditi-p31/context-clash/raw/refs/heads/main/downloads/v0.4.1.dev7/context-clash-review.pyz
-python3 context-clash-review.pyz .
+pip install context-clash
+context-clash .
 ```
 
 You see both lines together:
@@ -22,7 +22,7 @@ You see both lines together:
   Check: Check the packageManager field, lockfile and package boundaries.
 ```
 
-Or [try it in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash) first.
+With uv you need no install: `uvx context-clash .` Or [try it in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash) first.
 
 ## Use it where you need it
 
@@ -31,12 +31,13 @@ Or [try it in your browser](https://huggingface.co/spaces/aditiPatodiya/context-
 | Get a report you can click through | add `--html review.html` |
 | Check every pull request | use the [GitHub Action](docs/action.md) |
 | Check before each commit | use the [pre-commit hook](docs/install.md#optional-pre-commit-hook) |
-| Install it as a command | [uv or pipx](docs/install.md) |
+| Use uv, pipx or a single file | [see all ways to install](docs/install.md) |
 | See if Claude Code or Codex may skip a guide | [check guide coverage](docs/reference.md#check-which-guides-load) |
 | Fail a build on a finding marked `strong` | add `--fail-on strong` |
-| Check the rules of Cline, Kiro, Roo Code and others | [run it from the source](docs/agent-files.md) |
+| Check only the agents you use | add [`--agents cline,codex`](docs/agent-files.md) |
+| Show conflicts as alerts in GitHub or GitLab | [write a code scanning file](docs/sarif.md) |
 
-It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, GitHub Copilot instructions and Cursor rules, also in subfolders.
+It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, GitHub Copilot instructions, Cursor rules, and the rule files of [30 coding agents](docs/agent-files.md) such as Cline, Kiro and Roo Code, also in subfolders.
 
 ## Good to know
 
@@ -45,7 +46,7 @@ It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, GitHub Copilot instructions and 
 - **It finds clear rules best,** such as "use pnpm" or "never run npm test". A quiet result does not prove that your guides agree. ([How well does it work?](docs/reference.md#how-well-does-it-work))
 - **You decide.** Two different rules can both be right, for example for a web app and a mobile app.
 
-**More:** [all options and limits](docs/reference.md) · [what the findings mean](docs/reference.md#interpret-the-findings) · [releases](https://github.com/aditi-p31/context-clash/releases) · [tell us about a missed conflict or a false alarm](https://github.com/aditi-p31/context-clash/issues/new?template=review-outcome.md)
+**More:** [all options and limits](docs/reference.md) · [what the findings mean](docs/reference.md#interpret-the-findings) · [what changed](CHANGELOG.md) · [tell us about a missed conflict or a false alarm](https://github.com/aditi-p31/context-clash/issues/new?template=review-outcome.md)
 
 ## For researchers
 
