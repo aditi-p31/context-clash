@@ -17,7 +17,7 @@ python3 clash_options.py /path/to/project
 python3 clash_options.py /path/to/project --agents cline,codex
 ```
 
-The installed `context-clash` command, `context_clash_review.py` and the commit hook do not use this table yet. They read the files that they read before. The Action uses it only if the workflow sets the input `agents`. See [the Action guide](action.md#read-more-agents-and-write-a-sarif-file).
+The installed `context-clash` command, `context_clash_review.py` and the commit hook do not use this table yet. They read the files that they read before. The Action uses it only if the workflow sets the input `agents`. See [the Action guide](action-details.md#read-more-agents-and-write-a-sarif-file).
 
 `--list-agents` prints the table. Add `--format json` for a program. There the key `pages_read` holds the date. `--agents` limits a review to the guides that the named agents read. It also takes common long names, such as `openai-codex`, `augment-code` and `github-copilot`. A word that it does not know is refused and named in the message. If the named agents read no guide, the report says so. `--agents all` names every agent. It reads the same guides as a scan without `--agents`, and it judges each pair by the pages of the agents, as [Scope](#scope) says. `--root-only` still reviews only the original root files. It can be combined with `--agents`. It then does not see that an agent leaves a guide out because of a file that is not among them, such as `AGENTS.override.md`.
 

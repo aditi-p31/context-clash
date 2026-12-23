@@ -1,6 +1,6 @@
 # Context Clash v0.2.2 evaluation
 
-For edits to long guides, start with [change lookup](../README.md#review-your-changes). On 20 new simulated conflicts it returned the intended line first 17 times and within the first three 19 times. Automatic review flagged three. The distinction matters when deciding whether to trust a quiet scan.
+For edits to long guides, start with [change lookup](../docs/reference.md#review-your-changes). On 20 new simulated conflicts it returned the intended line first 17 times and within the first three 19 times. Automatic review flagged three. The distinction matters when deciding whether to trust a quiet scan.
 
 ## Fresh edits on longer documents
 
@@ -41,7 +41,7 @@ On the 60 synthetic pairs, semantic review improved from 19 hits and four false 
 
 ## Reproduce
 
-Use the [model setup](../README.md#look-up-a-line-or-compare-meaning) and Python 3.12 from the repository root in a fresh shell. Scores were obtained with the pinned CPU dependencies on Apple silicon. Scores near a cutoff can vary by platform. The [checker](../downloads/v0.2.2/context-clash-review.pyz) has SHA-256 `b42714b0ad17bf0e95238ae511fbc69604ee03ea1f52245d83570a7b66e8f0f8`.
+Use the [model setup](../docs/reference.md#look-up-a-line-or-compare-meaning) and Python 3.12 from the repository root in a fresh shell. Scores were obtained with the pinned CPU dependencies on Apple silicon. Scores near a cutoff can vary by platform. The [checker](../downloads/v0.2.2/context-clash-review.pyz) has SHA-256 `b42714b0ad17bf0e95238ae511fbc69604ee03ea1f52245d83570a7b66e8f0f8`.
 
 For each suite, save the two original files for every project from its linked manifest under `guides/owner/project/`, keeping the original filenames. Use raw file bytes from the pinned commits. The evaluator verifies digests before making any edits in memory. It emits each trial's match status and lookup rank. Remove the optional model argument from the short synthetic commands to run rules alone.
 

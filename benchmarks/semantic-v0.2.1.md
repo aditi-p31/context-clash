@@ -51,7 +51,7 @@ Line lookup searches from a user-selected line. It ranks up to three related lin
 
 ## Reproduce
 
-To run the prior reader, use the archived checker first on the import path in a fresh shell. Follow the [model setup instructions](../README.md#look-up-a-line-or-compare-meaning) from the checkout root. The tested configuration used Python 3.12 on Apple silicon, CPU inference and the [pinned dependencies](../requirements-semantic.txt). Quantized model scores may vary across runtime versions and hardware. The model files come from the pinned upstream repositories during explicit setup and are excluded from the program archive.
+To run the prior reader, use the archived checker first on the import path in a fresh shell. Follow the [model setup instructions](../docs/reference.md#look-up-a-line-or-compare-meaning) from the checkout root. The tested configuration used Python 3.12 on Apple silicon, CPU inference and the [pinned dependencies](../requirements-semantic.txt). Quantized model scores may vary across runtime versions and hardware. The model files come from the pinned upstream repositories during explicit setup and are excluded from the program archive.
 
 ```sh
 PY=.venv-semantic/bin/python
