@@ -5,7 +5,7 @@ rows hold the commit of the checkout, the tool version, the agents, counts,
 rule names and two digests of the inputs, so that a reader with the same
 checkouts can repeat the scan and compare. One digest covers the guides. The
 other covers each package.json that the command check looked for, and the @
-mentions that were followed when one agent was selected. The JSONL file also
+mentions that were followed when agents were selected. The JSONL file also
 names each package.json and gives it its own digest. A word after an @ can be
 anything, so the files hold only two counts for the mentions and no name or
 digest of a single one. Nothing is cloned or run.
@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import clash_agents
 import clash_inputs
 import context_clash_review as review
-from clash_sarif import summary
+from clash_options import Once
+from clash_sarif import selection, summary
 
 COLUMNS = ("checkout", "commit", "tool_version", "agent_table", "agents", "python", "status", "guides", "pairs",
            "candidates", "strong", "coverage_notes", "limitations", "rules", "guides_sha256", "other_files",
@@ -77,10 +78,10 @@ def commit(folder):
         return ""
 
 
-def scan(folder, label, selected=()):
+def scan(folder, label, selected=None):
     row = dict.fromkeys(COLUMNS, "")
     row.update(checkout=label, commit=commit(folder), tool_version=review.VERSION, agent_table=clash_agents.VERIFIED,
-               agents=" ".join(selected) or "all", python=platform.python_version())
+               agents=selection(selected).replace(",", " "), python=platform.python_version())
     readers = []
 
     def evidence(root):
@@ -98,14 +99,17 @@ def scan(folder, label, selected=()):
     finally:
         review.PackageEvidence = known
     candidates = report["candidates"]
-    agents = clash_agents.guide_agents(documents, selected)
+    agents = clash_agents.guide_agents(documents, selected or ())
     guides = [{"path": path, "sha256": digest(documents[path]), "agents": agents[path]} for path in sorted(documents)]
     others = sorted({path: state for reader in readers for path, state in reader.inputs.items()}.items())
     mentions, counts = [], (0, 0)
-    if len(selected) == 1:
-        # What one agent loads can depend on files that its guides mention. The scan looked at the same ones.
+    if selected:
+        # What an agent loads can depend on files that its guides mention. The scan looked at the same ones.
         seen = {}
-        clash_agents.unused_guides(selected[0], documents, folder, seen)
+        for agent in selected:
+            found = {}
+            clash_agents.unused_guides(agent, documents, folder, found)
+            seen.update((path, state) for path, state in found.items() if seen.get(path, ("",))[0] != "not-read")
         states = [state for state, _ in seen.values()]
         counts = states.count("read"), states.count("absent")
         if "not-read" in states:
@@ -179,13 +183,14 @@ def remove(paths):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Scan local checkouts into one table without guide text.")
     parser.add_argument("checkouts", nargs="+", type=Path, help="local project folders")
-    parser.add_argument("--csv", type=Path, required=True, metavar="FILE", help="new table file")
-    parser.add_argument("--jsonl", type=Path, required=True, metavar="FILE", help="new file with guide digests")
-    parser.add_argument("--agents", metavar="LIST", help="read only the guides of these agents")
+    parser.add_argument("--csv", type=Path, required=True, metavar="FILE", action=Once, help="new table file")
+    parser.add_argument("--jsonl", type=Path, required=True, metavar="FILE", action=Once,
+                        help="new file with guide digests")
+    parser.add_argument("--agents", metavar="LIST", action=Once, help="read only the guides of these agents")
     args = parser.parse_args(argv)
     try:
         labels = label_folders(args.checkouts)
-        selected = clash_agents.parse_agents(args.agents) if args.agents is not None else ()
+        selected = clash_agents.parse_agents(args.agents) if args.agents is not None else None
     except ValueError as error:
         parser.error(str(error))
     if args.csv == args.jsonl or any(os.path.lexists(str(path)) for path in (args.csv, args.jsonl)):
@@ -198,13 +203,16 @@ def main(argv=None):
         remove(create([(args.csv, ""), (args.jsonl, "")]))
     except (OSError, ValueError):
         parser.error("The output files cannot be created. Check the folders and choose two new files.")
-    with clash_agents.reading(selected):
+    if (args.csv.suffix.lower(), args.jsonl.suffix.lower()) != (".csv", ".jsonl"):
+        # With another ending the table could become a guide of the next scan.
+        parser.error("Choose a .csv file for --csv and a .jsonl file for --jsonl.")
+    with clash_agents.reading(selected or ()):
         rows = [scan(folder, label, selected) for folder, label in zip(args.checkouts, labels)]
     stream = io.StringIO()
     table = csv.writer(stream, lineterminator="\n")
     table.writerow(COLUMNS)
     table.writerows([cell(row[name]) for name in COLUMNS] for row, *_ in rows)
-    lines_of_json = "".join(json.dumps(dict(row, selected_agents=list(selected), files=guides,
+    lines_of_json = "".join(json.dumps(dict(row, selected_agents=list(selected or ()), files=guides,
                                             other_files_read=others)) + "\n" for row, guides, others in rows)
     try:
         create([(args.csv, stream.getvalue()), (args.jsonl, lines_of_json)])

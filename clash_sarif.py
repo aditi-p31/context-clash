@@ -12,6 +12,7 @@ import re
 from collections import Counter
 from urllib.parse import quote
 
+import clash_agents
 from clash_inputs import _check_links
 
 HOME = "https://github.com/aditi-p31/context-clash"
@@ -115,8 +116,34 @@ class Guidance(dict):
 
 
 def selection(agents):
-    """Say for which agents a review was made. None means that no agents were named, () means all."""
-    return "none named" if agents is None else ",".join(agents) or "all"
+    """Say for which agents a review was made. None means that no agents were named."""
+    return "none named" if agents is None else "all" if agents == clash_agents.ALL else ",".join(agents)
+
+
+def category(prefix="", agents=None, guides="all"):
+    """Name the scope of a scan for automationDetails.id. Two scans with another scope get another name.
+
+    guides is "all", "root-only" for the option of this name, or "five-families" for the Action without agents.
+    GitHub replaces the results of an earlier file with the same category, so a scan that reads less must not
+    share one. A quoted folder never holds a plain "=".
+    """
+    parts = ["context-clash", *([quote(prefix)] if prefix else [])]
+    if agents is None or guides != "all":
+        parts.append("guides=" + guides)
+    if agents is not None:
+        parts.append("agents=" + selection(agents))
+    return "/".join(parts) + "/"
+
+
+def below_top(folder):
+    """Say whether a folder is inside a Git checkout and not its top. Its paths then need a prefix."""
+    top = place = os.path.realpath(str(folder))
+    while not os.path.lexists(os.path.join(place, ".git")):
+        above = os.path.dirname(place)
+        if above == place:
+            return False
+        place = above
+    return place != top and os.path.isdir(top)
 
 
 def simple_path(path):
@@ -172,10 +199,15 @@ def _escape(text):
     return re.sub(r"([\\\[\]])", r"\\\1", text).replace("{", "{{").replace("}", "}}")
 
 
-def sarif_log(report, *, prefix="", include_text=False, withhold=False, agents=None):
+def _with_agents(check, item):
+    """Add for which agents a finding holds. The names come from the agent table."""
+    return f"{check} {clash_agents.holds(item)}".rstrip()
+
+
+def sarif_log(report, *, prefix="", include_text=False, withhold=False, agents=None, guides="all"):
     """Build the log. With withhold, leave out every path that the Action would not show.
 
-    agents is the value of parse_agents, or None if no agents were named.
+    agents is the value of parse_agents, or None if no agents were named. For guides see category().
     """
     from context_clash_review import VERSION
 
@@ -197,11 +229,13 @@ def sarif_log(report, *, prefix="", include_text=False, withhold=False, agents=N
         result = {
             "ruleId": item["rule"], "level": LEVELS.get(item["confidence"], "note"),
             "message": {"text": f"{title} ({item['rule']}, {item['confidence']}). "
-                                f"Compare {_escape(first)} with {other}. {check}"},
+                                f"Compare {_escape(first)} with {other}. {_with_agents(check, item)}"},
             "locations": [_location(a["path"], prefix, a["line"], a["text"] if include_text else None)],
             "partialFingerprints": {"primaryLocationLineHash": fingerprint},
             "properties": {"confidence": item["confidence"]},
         }
+        if "agents" in item:
+            result["properties"]["agents"] = item["agents"]
         if item["rule"] in RULES:
             result["ruleIndex"] = names.index(item["rule"])
         if shown(b["path"]):
@@ -250,10 +284,7 @@ def sarif_log(report, *, prefix="", include_text=False, withhold=False, agents=N
                 "notifications": [{"id": name, "shortDescription": {"text": described[name]}}
                                   for name in sorted(described)],
             }},
-            # GitHub replaces the results of an earlier file with the same category, which is this id. So a
-            # selection has its own. A quoted folder never holds a plain "=".
-            "automationDetails": {"id": "context-clash/" + (quote(prefix) + "/" if prefix else "")
-                                  + (f"agents={selection(agents)}/" if agents is not None else "")},
+            "automationDetails": {"id": category(prefix, agents, guides)},
             # A partial scan can miss findings, so it must not look like a clean run.
             "invocations": [{"executionSuccessful": report["status"] != "incomplete",
                              "toolExecutionNotifications": notices}],
@@ -272,7 +303,8 @@ def gitlab_report(report, *, prefix=""):
         a, b = item["evidence"]
         title, check = RULES.get(item["rule"], OTHER)
         rows.append({
-            "description": f"{title}. Compare with {_join(prefix, b['path'])}:{b['line']}. {check}",
+            "description": f"{title}. Compare with {_join(prefix, b['path'])}:{b['line']}. "
+                           f"{_with_agents(check, item)}",
             "check_name": "context-clash/" + item["rule"], "fingerprint": fingerprint,
             "severity": SEVERITIES.get(item["confidence"], "info"),
             "location": {"path": _join(prefix, a["path"]), "lines": {"begin": a["line"]}},
@@ -281,8 +313,8 @@ def gitlab_report(report, *, prefix=""):
 
 
 def check_target(path, suffix):
-    """Refuse a wrong ending or an existing file before the scan starts."""
-    if path.suffix.lower() != suffix:
+    """Refuse a wrong ending or an existing file before the scan starts. A scan reads package.json."""
+    if path.suffix.lower() != suffix or path.name.lower() == "package.json":
         raise ValueError(f"Choose a new {suffix} file for this report.")
     if os.path.lexists(str(path)):
         raise ValueError(f"The {suffix} report exists already. Choose a new file.")

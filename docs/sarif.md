@@ -38,11 +38,13 @@ Exit code 2 means that the scan was incomplete or had no pair to compare. The fi
 
 `--sarif-include-text` adds the two quoted lines to each result. Use it for a private file only.
 
-If you scan a folder inside a repository, give its place with `--path-prefix`. The paths in the file then start at the repository root.
+If you scan a folder inside a repository, give its place with `--path-prefix`. The paths in the file then start at the repository root. Without the option the command refuses to write a file for a folder inside a Git checkout, because it would look like a file for the whole repository.
 
 ```sh
 python3 clash_options.py apps/web --sarif web.sarif --path-prefix apps/web
 ```
+
+Each of these options can be given once. The name `package.json` is refused for `--gitlab`, because a later scan would read that file. A call that scans nothing, such as `--list-agents`, `--help` or `--version`, is refused together with `--sarif`, `--gitlab` or `--html` with exit code 2.
 
 `--sarif` and `--gitlab` cannot be used with `--pair` or `--focus`. They are also refused with `--changed-since`, `--review-since` and `--related-since`, because a file with only part of the findings makes the other alerts look closed when it is uploaded.
 
@@ -54,14 +56,27 @@ python3 clash_options.py apps/web --sarif web.sarif --path-prefix apps/web
 
 `--agents` limits the review, so two files can cover different agents. The SARIF file says it in the run property `agents`. The value is a list of short names such as `claude,cline`, or `all`, or `none named`. Without names the local command reads the guides of all agents, and the Action reads the guides of the original five families.
 
-A named selection, also `all`, is part of `automationDetails.id`, for example `context-clash/agents=claude,cline/`. GitHub takes the category of a file from this id, by its [page on SARIF support](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support), read on 2026-12-22. The [GitHub upload page](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file), read on 2026-12-22, says that a second file for the same commit, tool and category overwrites the earlier results.
+The property `automationDetails.id` names what the scan read. GitHub takes the category of a file from this id, by its [page on SARIF support](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support), read on 2026-12-22. The [GitHub upload page](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file), read on 2026-12-22, says that a second file for the same commit, tool and category overwrites the earlier results. So two scans that read different guides must not share a category. The upload of the smaller one would close alerts that still hold.
+
+| Call | `automationDetails.id` |
+| --- | --- |
+| The command without `--agents` | `context-clash/guides=all/` |
+| The command with `--root-only` | `context-clash/guides=root-only/` |
+| The Action without the input `agents` | `context-clash/guides=five-families/` |
+| The command with `--agents claude,cline`, or the Action with `agents: claude,cline` | `context-clash/agents=claude,cline/` |
+| The command with `--agents all`, or the Action with `agents: all` | `context-clash/agents=all/` |
+| `--root-only` with `--agents claude,cline` | `context-clash/guides=root-only/agents=claude,cline/` |
+| `--root-only` with `--agents all` | `context-clash/guides=root-only/agents=all/` |
+| `--path-prefix apps/web` | The folder comes after the first part, as in `context-clash/apps/web/guides=all/` |
+
+The order of the names, a name given twice and a long name such as `claude-code` do not change the id. A list of every agent is the same as `all`.
 
 - **Two selections for one repository.** Upload both files. Each has its own category, so neither replaces the other. A finding that is in both files then belongs to both categories.
 - **A changed selection.** It starts a new category. The results of the old one are not replaced, so remove the old analysis on GitHub if you no longer upload it.
-- **`--root-only`.** It also makes a smaller file, and the id does not show it. Use the same options for each upload of one category.
+- **`--broad` and `--semantic`.** They read the same guides and can add findings, and the id does not show them. Use the same of these options for each upload of one category.
 - **The input `category` of the upload step has no effect here.** The [source of the upload action](https://github.com/github/codeql-action/blob/main/src/upload-lib.ts), read on 2026-12-22, uses it only for a file without an id. This was read in the source and not run.
 
-The GitLab file has no place for the selection. By the [Code Quality page](https://docs.gitlab.com/ci/testing/code_quality/), read on 2026-12-22, GitLab processes only the fields in its list. Name the agents in the job name if you use more than one selection.
+The GitLab file has no place for the selection or for `--root-only`. By the [Code Quality page](https://docs.gitlab.com/ci/testing/code_quality/), read on 2026-12-22, GitLab processes only the fields in its list. Name the agents in the job name if you use more than one selection.
 
 ## GitHub workflow
 
@@ -102,7 +117,7 @@ jobs:
 
 Leave out the line `agents: all` to review only the guides of the original five families.
 
-If the scan status is `incomplete`, the Action writes no file. The upload step then does not run, and older alerts stay open. A full scan writes the file also when `fail-on` stops the job. If `agents` is set, the last line of the job summary names the agents of the review.
+If the scan status is `incomplete`, the Action writes no file and returns 2, also with `fail-on: never`, because the file was asked for. The upload step then does not run, and older alerts stay open. A full scan writes the file also when `fail-on` stops the job. If `agents` is set, the last line of the job summary names the agents of the review.
 
 The permissions and the upload step follow the [GitHub upload page](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file), read on 2026-12-22. That page also says which repositories can use code scanning.
 
@@ -143,7 +158,7 @@ The fields follow the [Code Quality page](https://docs.gitlab.com/ci/testing/cod
 | --- | --- |
 | `ruleId` | The rule name of the tool, such as `command-polarity` |
 | `level` | `warning` for `strong`, `note` for all other findings |
-| `message` | A fixed title, the rule name, the confidence, the two places and a fixed check |
+| `message` | A fixed title, the rule name, the confidence, the two places and a fixed check. With `--agents` also the agents for which the finding holds |
 | `locations` | The line in the first guide |
 | `relatedLocations` | The line in the other guide |
 | `partialFingerprints` | One value named `primaryLocationLineHash` |

@@ -8,6 +8,7 @@ The scanner modules stay as they are. reading() adds the table to them for one
 run and puts everything back at the end.
 """
 
+import errno
 import os
 import posixpath
 import re
@@ -147,6 +148,9 @@ AGENTS = (
           "/.clinerules means a single file, not the folder of Cline."),
 )
 BY_ID = {agent.id: agent for agent in AGENTS}
+# The selection of --agents all. It also reads the guides that no agent reads in their place, as a scan
+# without --agents does. A list that names every agent is the same selection.
+ALL = tuple(agent.id for agent in AGENTS if agent.reads)
 # Longer and older names that people are likely to type. No name may lead to two rows.
 LONG_NAMES = {
     "aider": ("aider-chat",),
@@ -337,7 +341,7 @@ def is_new(relative):
 def parse_agents(value):
     """Read a comma-separated list, or 'all'. Refuse unknown names and agents without files."""
     if value.strip().lower() == "all":
-        return ()
+        return ALL
     names = [part.strip().lower() for part in value.split(",") if part.strip()]
     names = [ALIASES.get(name, name) for name in names]
     if not names:
@@ -646,25 +650,75 @@ def _based(path, patterns):
     return [base + "/" + pattern if base else pattern for pattern in patterns]
 
 
-def together(selected, paths, texts):
-    """Decide the scope of two guides for the named agents: APART, REVIEW or STRONG.
+def _level(paths, first, second):
+    """Hold two readings against each other: APART, REVIEW or STRONG."""
+    if first == second == ALWAYS:
+        return STRONG
+    if (isinstance(first, str) or isinstance(second, str) or any(
+            _could_meet(x, y) for x in _based(paths[0], first) for y in _based(paths[1], second))):
+        return REVIEW
+    return APART
 
-    Each named agent that reads both guides decides on its own, and the highest answer counts. Each
-    reader of only one guide is held against each reader of only the other. So one more name in the
-    list never lowers the answer.
+
+def together(paths, reads, unused):
+    """Decide the scope of two guides for each named agent, and for each two agents that load one of them each.
+
+    reads has the reading of each named agent for the two guides. unused has the guides that each agent
+    leaves out. Return ({agent: level}, [(level, agents with the first guide, agents with the second)]).
+    An agent that reads both guides decides on its own, also about its order: if it leaves one of them
+    out, its answer is REVIEW at most. It then loads the other one only, like an agent that reads no more.
+    Nothing here depends on the other names in the list, so one more name never changes an answer.
     """
-    left, right = ([agent for agent in readers(path) if agent in selected] for path in paths)
-    pairs = [(agent, agent) for agent in left if agent in right]
-    pairs += [(a, b) for a in left if a not in right for b in right if b not in left]
-    answer = APART
-    for a, b in pairs:
-        first, second = _reading(a, paths[0], str(texts[0])), _reading(b, paths[1], str(texts[1]))
-        if first == second == ALWAYS:
-            return STRONG
-        if (isinstance(first, str) or isinstance(second, str) or any(
-                _could_meet(x, y) for x in _based(paths[0], first) for y in _based(paths[1], second))):
-            answer = REVIEW
-    return answer
+    own, sides = {}, ({}, {})
+    for agent in dict.fromkeys((*reads[0], *reads[1])):
+        here = [read.get(agent) for read in reads]
+        out = [path in unused.get(agent, ()) for path in paths]
+        both, either = None not in here, _never_together(agent, paths)
+        if both:
+            level = _level(paths, *here)
+            own[agent] = min(level, REVIEW) if any(out) or either else level
+        for side in (0, 1):
+            if here[side] is not None and (not both or either or out[1 - side] and not out[side]):
+                sides[side].setdefault((here[side], out[side]), []).append(agent)
+    mixed = []
+    for (first, gone), left in sides[0].items():
+        for (second, lost), right in sides[1].items():
+            level = _level(paths, first, second)
+            pairs = [(a, b) for a in left for b in right if a != b]
+            if pairs and level != APART:
+                mixed.append((min(level, REVIEW) if gone or lost else level,
+                              [a for a in left if any(a == x for x, _ in pairs)],
+                              [b for b in right if any(b == y for _, y in pairs)]))
+    return own, mixed
+
+
+def holders(verdict, strong):
+    """Name the agents for which a finding holds with its strength: both guides, or one guide each."""
+    own, mixed = verdict
+    least = STRONG if strong else REVIEW
+    result = {"both": {agent for agent, level in own.items() if level >= least}, "first": set(), "second": set()}
+    for level, left, right in mixed:
+        if level >= least:
+            result["first"].update(left)
+            result["second"].update(right)
+    return {name: [agent for agent in ALL if agent in agents] for name, agents in result.items()}
+
+
+def holds(item):
+    """Say in one sentence for which agents a finding holds. A finding without named agents gets nothing."""
+    if "agents" not in item:
+        return ""
+
+    def names(agents):
+        return ", ".join(BY_ID[agent].title for agent in agents) if len(agents) <= 3 else f"{len(agents)} agents"
+
+    both, first, second = (item["agents"][name] for name in ("both", "first", "second"))
+    word = "Loads" if item["confidence"] == "strong" else "May load"
+    if both:
+        return f"{word} both guides: {names(both)}."
+    if first:
+        return f"{word} the first guide: {names(first)}. {word} the second guide: {names(second)}."
+    return "No agent in the table is known to load both guides."
 
 
 def _header_notes(documents, selected):
@@ -728,7 +782,7 @@ class _Documents(dict):
 
 
 def _guide(relative, text, selected=()):
-    if selected:
+    if set(selected) & set(readers(relative)):
         # together() decides the scope. The Action compares these readings between two snapshots.
         guide = _Guide(text)
         guide.globs = tuple((agent, _reading(agent, relative, text))
@@ -864,11 +918,12 @@ def unused_guides(agent, documents, root=None, seen=None):
     @ mention is loaded, for the three agents whose pages describe both. With a
     root, files that are no guides are followed too, and seen keeps what was found.
     """
+    # Guides of other agents are left aside, so that the answer is the same for this agent in every list.
+    documents = {path: text for path, text in documents.items() if agent in readers(path)}
     present = {}
     for path in documents:
-        if agent in readers(path):
-            base, key = _key(path)
-            present.setdefault(base, {}).setdefault(key, []).append(path)
+        base, key = _key(path)
+        present.setdefault(base, {}).setdefault(key, []).append(path)
 
     def full(base, *names):
         return next((path for name in names for path in present.get(base, {}).get(name, ())
@@ -899,7 +954,7 @@ def unused_guides(agent, documents, root=None, seen=None):
     if unused and agent in {"amp", "antigravity", "claude"}:
         read = _mention_reader(agent, unused, documents, root, {} if seen is None else seen)
         traced = [clash_loading._trace(path, None, read)[:2]
-                  for path in documents if agent in readers(path) and path not in unused]
+                  for path in documents if path not in unused]
         if any(unknown for _, unknown in traced):
             return {}
         unused = {path: used for path, used in unused.items() if not any(path in visited for visited, _ in traced)}
@@ -914,40 +969,100 @@ def _never_together(agent, paths):
 # Links
 
 
-def _holds_unread(root, link, mode, documents):
-    """Say whether a link leads to a guide that was not read under its own name. Read no text."""
-    base, target = os.path.realpath(str(root)), os.path.realpath(os.path.join(str(root), link))
+def _plain(mode, name):
+    """Give an entry of a rule folder a name that the scan reads. It passes over dot names and names like build."""
+    if _folder_key(mode.partition("|")[0]) in _FOLDERS and name != ".git" and (
+            name.startswith(".") or name in clash_inputs._IGNORE):
+        return "-" + name
+    return name
 
-    def unread(path):
-        return Path(os.path.relpath(path, base)).as_posix() not in documents
+
+def _wanted(path, mode, selected):
+    """Say whether a selected agent reads this guide, or a guide in this folder if there is a mode."""
+    if selected == ALL:
+        return True
+    key = _folder_key(mode.partition("|")[0])
+    if mode and key not in _FOLDERS:
+        return bool(_folder_agents(mode) & set(selected))
+    names = [f"{path}/-{suffix}" for suffix in _FOLDERS[key]["suffixes"]] if mode else [path]
+    return any(set(selected) & set(readers(name)) for name in names)
+
+
+def _covers(wide, narrow):
+    """Say whether one reading of a text meets all that another one meets, and at least as strongly."""
+    return wide in (narrow, ALWAYS) or (wide == UNSURE and narrow != ALWAYS)
+
+
+def _known_scope(path, text):
+    return _front_matter(_guide(path, str(text)).splitlines())[1]
+
+
+def _stands_in(root, link, target, documents, selected):
+    """Say whether the guide that a link leads to already gives each finding that a copy in its place would give.
+
+    Both govern one folder. Each selected agent that reads the link also reads the target, and with the copy it
+    would leave out the same guides. Every selected agent that reads the target loads it at least as widely.
+    All of this is asked for each agent on its own, so one more agent never turns a no into a yes.
+    """
+    if _place(link).base != _place(target).base or _roo_mode(target) not in ("", _roo_mode(link)):
+        return False
+    text = str(documents[target])
+    more, both = {**documents, link: text}, set(selected) & set(readers(target))
+    for agent in set(selected) & set(readers(link)):
+        before, after = (set(unused_guides(agent, guides, root)) for guides in (documents, more))
+        own = _reading(agent, link, text)
+        if (agent not in both or (before ^ after) - {link, target} or (target in before and link not in after)
+                or not all(_covers(_reading(other, target, text), own) for other in both)):
+            return False
+    return selected != ALL or _known_scope(target, text) in ((), _known_scope(link, text))
+
+
+def _holds_unread(root, link, mode, documents, selected=(), alias=None):
+    """Say whether a link leads to a guide that was not read under its own name. Read no text.
+
+    With selected agents only their guides count, and a guide that was read must also stand in for the link.
+    A target that cannot be opened then counts as unread. An entry that the scan passes over for its name is
+    asked in the same way. alias is then its path with a name that the scan reads.
+    """
+    base, target = os.path.realpath(str(root)), os.path.realpath(os.path.join(str(root), link))
+    alias = alias or link
+
+    def unread(path, alias):
+        own = Path(os.path.relpath(path, base)).as_posix()
+        return own not in documents or bool(selected) and not _stands_in(root, alias, own, documents, selected)
 
     try:
+        if selected and not _wanted(alias, mode, selected):
+            return False
         if os.path.commonpath([base, target]) != base:
             return True
         if os.path.isfile(target):
-            return unread(target)
-        pending, budget = [(target, mode)], 1000
+            return unread(target, alias)
+        pending, budget = [(target, mode, alias)], 1000
         while pending:
-            folder, mode = pending.pop()
+            folder, mode, alias = pending.pop()
             with os.scandir(folder) as listing:
                 for entry in listing:
                     budget -= 1
                     if not budget:
                         return True
-                    name = entry.name.lower()
+                    name = _plain(mode, entry.name.lower()) if selected else entry.name.lower()
+                    path = alias + "/" + name
                     if _named(_folder_key(mode.partition("|")[0]), name) and entry.is_file():
-                        if entry.is_symlink() or unread(entry.path):
+                        if (not selected or _wanted(path, "", selected)) and (
+                                entry.is_symlink() or unread(entry.path, path)):
                             return True
                         continue
                     child = _child(mode, name)
                     if child is not None and entry.is_symlink() and entry.is_dir():
-                        return True
-                    if child is not None and entry.is_dir(follow_symlinks=False):
-                        pending.append((entry.path, child))
+                        if not selected or _wanted(path, child, selected):
+                            return True
+                    elif child is not None and entry.is_dir(follow_symlinks=False):
+                        pending.append((entry.path, child, path))
     except ValueError:  # Another drive on Windows.
         return True
     except OSError:
-        return False
+        return bool(selected)
     return False
 
 
@@ -997,8 +1112,12 @@ def _folder(path):
 
 
 def agent_notes(documents, selected=(), changes=None, root=None, told=()):
-    """Say which guide an agent skips, only where its page states the rule."""
-    notes, roots = [], set()
+    """Say which guide an agent skips, only where its page states the rule.
+
+    With every agent these are the notes of a scan without --agents, and those about headers.
+    """
+    notes, roots, chosen = [], set(), selected
+    selected = () if selected == ALL else selected
     elsewhere = getattr(documents, "elsewhere", ())
     # Without --agents these guides are read. With it they are left out, and only this note names them.
     for path in elsewhere if selected else filter(is_new, documents):
@@ -1018,7 +1137,7 @@ def agent_notes(documents, selected=(), changes=None, root=None, told=()):
                 "agent-rule-discarded", path, None,
                 "Google Antigravity drops a rule file without a known trigger in its front matter.",
                 "Add a trigger of always_on, model_decision, glob or manual."))
-    notes.extend(_header_notes(documents, selected) if selected else ())
+    notes.extend(_header_notes(documents, chosen) if chosen else ())
     notes.extend(_claude_notes(documents, root, told) if "claude" in selected else ())
     for agent in dict.fromkeys(name for name, *_ in _ORDER):
         if selected and agent not in selected:
@@ -1036,7 +1155,8 @@ def agent_notes(documents, selected=(), changes=None, root=None, told=()):
                 f"{title} prefers the first of these two guides when one folder holds both.",
                 f"Check that {title} does not need a rule that is only in the second guide."))
     notes.extend(_note(
-        "agent-link-skipped", link, None, "This link can lead to a guide that was not read. The scan follows no links.",
+        "agent-link-skipped", link, None, "This link can lead to a guide that was not read"
+        + (" under this name" if chosen else "") + ". The scan follows no links.",
         "Read the target yourself, or scan the folder that holds it.") for link in getattr(documents, "links", ()))
     if changes is not None:
         notes = [n for n in notes if n["path"] in changes or n["target"] in changes]
@@ -1059,6 +1179,14 @@ def _printable(relative):
     return relative if relative.isprintable() else ascii(relative)
 
 
+def _leads(check, doubt):
+    """Ask what a link leads to. A link in a circle leads nowhere. doubt is the answer if nobody can tell."""
+    try:
+        return check()
+    except OSError as error:
+        return doubt and error.errno != errno.ELOOP
+
+
 def _walk(root, selected):
     """List guides by place, name and kind of entry. Read no text.
 
@@ -1067,9 +1195,11 @@ def _walk(root, selected):
     table has a file, or a readable folder where the table has a folder. Anything
     else with such a name gets the scanner's own treatment. With a selection
     this lists the files of those agents, also the ones the scanner knows.
+    With every agent it lists the new guides, and like any selection it says
+    what it could not open.
     """
-    found = SimpleNamespace(files=[], links=[], elsewhere=[], skipped=[], full="")
-    chosen, entries, pending = set(selected), 0, [("", "", False)]
+    found = SimpleNamespace(files=[], links=[], elsewhere=[], skipped=[], passed=[], full="")
+    chosen, entries, pending = set() if selected == ALL else set(selected), 0, [("", "", False)]
     while pending:
         relative, mode, new = pending.pop()
         folder = os.path.join(str(root), relative)
@@ -1084,6 +1214,15 @@ def _walk(root, selected):
                         return found
                     name = entry.name.lower()
                     path = relative + "/" + entry.name if relative else entry.name
+                    plain = _plain(mode, name) if selected else name
+                    if plain != name:
+                        # The page of an agent may count this file or subfolder. The scan does not read it.
+                        child = _child(mode, plain)
+                        if _named(_folder_key(mode.partition("|")[0]), plain) and _leads(entry.is_file, True):
+                            found.passed.append((path, "", relative + "/" + plain))
+                        elif child is not None and _leads(entry.is_dir, True):
+                            found.passed.append((path, child, relative + "/" + plain))
+                        continue
                     known = _KNOWN_MATCH(mode, name)
                     if known or _named(_folder_key(mode.partition("|")[0]), name):
                         take = bool(chosen & set(readers(path))) if chosen else is_new(path)
@@ -1092,24 +1231,28 @@ def _walk(root, selected):
                             if take or away:
                                 (found.files if take else found.elsewhere).append(path)
                             continue
-                        if take and not known and entry.is_symlink() and entry.is_file():
+                        if take and not known and entry.is_symlink() and _leads(entry.is_file, bool(selected)):
                             found.links.append((path, ""))
                             continue
-                    child = None if known else _child(mode, name)
+                    # A folder named like the guide of an agent that is not selected is an ordinary folder.
+                    child = None if known and not chosen else _child(mode, name)
                     if child is None or (child and chosen and not chosen & _folder_agents(child)):
                         continue
                     fresh = new or child != _KNOWN_CHILD(mode, name)
                     if entry.is_dir(follow_symlinks=False):
-                        if chosen or not fresh or os.access(entry.path, os.R_OK | os.X_OK):
+                        if selected or not fresh or os.access(entry.path, os.R_OK | os.X_OK):
                             pending.append((path, child, fresh))
                     elif entry.is_symlink() and child != mode:
                         if not fresh and chosen:
                             found.skipped.append({"path": _printable(path),
                                                   "reason": "linked configuration directory is skipped"})
-                        elif fresh and entry.is_dir() and os.access(entry.path, os.R_OK | os.X_OK):
+                        elif fresh and _leads(entry.is_dir, bool(selected)) and (
+                                selected or os.access(entry.path, os.R_OK | os.X_OK)):
                             found.links.append((path, child))
+                    elif selected and child and entry.is_symlink() and _leads(entry.is_dir, True):
+                        found.links.append((path, child))  # A subfolder of a rule folder.
         except (OSError, ValueError) as error:
-            if chosen:
+            if chosen or (selected and new):
                 found.skipped.append({"path": _printable(relative or "."), "reason": clash_inputs._reason(error)})
     return found
 
@@ -1117,11 +1260,13 @@ def _walk(root, selected):
 def _load(root, selected):
     """Read the guides. Only files that were really read count toward the limits."""
     root = clash_inputs._project_root(root)
-    documents, skipped = ({}, []) if selected else _KNOWN_LOAD(root)
+    listed = selected and selected != ALL
+    documents, skipped = ({}, []) if listed else _KNOWN_LOAD(root)
     if not documents and any(entry["path"] == "." for entry in skipped):
         return documents, skipped  # The scanner stopped at a limit of its own.
     found = _walk(root, selected)
-    result, total = _Documents(documents), sum(len(text.encode("utf-8")) for text in documents.values())
+    result = _Documents((path, _guide(path, text, selected) if selected else text) for path, text in documents.items())
+    total = sum(len(text.encode("utf-8")) for text in documents.values())
     skipped, full = skipped + found.skipped, found.full
     for path in [] if full else sorted(found.files, key=Path):
         try:
@@ -1139,7 +1284,7 @@ def _load(root, selected):
             full = "instruction files exceed 8 MiB in total, choose a smaller directory"
         if full:
             break
-    if full and selected:
+    if full and listed:
         return {}, [{"path": ".", "reason": full}]
     if full:
         # The new files must not hide the guides that were readable before.
@@ -1147,7 +1292,12 @@ def _load(root, selected):
         return documents, [{"path": ".", "reason": full + ". Guides of the added agents were left out"}] + skipped
     result = _Documents(sorted(result.items(), key=lambda item: Path(item[0])))
     # A link such as .agents -> .claude or WARP.md -> AGENTS.md is no gap when its guides were read.
-    result.links = sorted(link for link, mode in found.links if _holds_unread(root, link, mode, result))
+    result.links = sorted(link for link, mode in found.links if _holds_unread(root, link, mode, result, selected))
+    if selected:
+        # Someone who names an agent must hear that a guide of this agent was not read.
+        skipped += [{"path": _printable(link), "reason": "linked guide is skipped"} for link in result.links]
+        skipped += [{"path": _printable(path), "reason": f"{'subfolder' if mode else 'file'} with this name is skipped"}
+                    for path, mode, alias in found.passed if _holds_unread(root, path, mode, result, selected, alias)]
     result.elsewhere = sorted(found.elsewhere)
     return result, sorted(skipped, key=lambda entry: entry["path"])
 
@@ -1176,17 +1326,18 @@ def _changed(values):
 def reading(selected=()):
     """Read the guides of every agent in the table, or only those of the selected ones."""
     selected = tuple(selected)
-    run = {"root": None, "base": None, "deleted": None, "unused": (), "scanned": None, "texts": {}}
+    run = {"root": None, "base": None, "deleted": None, "unused": {}, "scanned": None, "texts": {}, "reads": {},
+           "pairs": {}}
 
     def load_project(root):
         documents, skipped = _load(root, selected)
-        run["texts"] = documents
+        run.update(texts=documents, reads={}, pairs={})
         return documents, skipped
 
     def is_policy_path(relative):
         if PurePosixPath(relative).is_absolute():
             return False
-        if not (set(selected) & set(readers(relative)) if selected else
+        if not (set(selected) & set(readers(relative)) if selected and selected != ALL else
                 _KNOWN_POLICY_PATH(relative) or is_new(relative)):
             return False
         if run["root"] is not None and is_new(relative):
@@ -1212,45 +1363,67 @@ def reading(selected=()):
         run.update(root=root, base=base, deleted=None)
         return _KNOWN_LINES(root, base, *args, **options)
 
+    def readings(path):
+        if path not in run["reads"]:
+            text = str(run["texts"][path])
+            run["reads"][path] = {agent: _reading(agent, path, text) for agent in readers(path) if agent in selected}
+        return run["reads"][path]
+
+    def verdict(paths):
+        if paths not in run["pairs"]:
+            run["pairs"][paths] = together(paths, [readings(path) for path in paths], run["unused"])
+        return run["pairs"][paths]
+
     def scope(paths):
-        return together(selected, paths, [run["texts"][path] for path in paths])
+        own, mixed = verdict(paths)
+        answer = max([*own.values(), *(level for level, *_ in mixed)], default=APART)
+        if answer == APART and selected == ALL:
+            # Never hide a pair that a scan without --agents compares.
+            globs = [_known_scope(path, run["texts"][path]) for path in paths]
+            return REVIEW if _KNOWN_OVERLAP(*globs, *paths) else APART
+        return answer
 
     def scopes_overlap(first, second, *paths):
         return scope(paths) != APART if selected else _KNOWN_OVERLAP(first, second, *paths)
 
     def note_unused(documents, root):
-        run["scanned"], run["texts"] = root, documents
-        run["unused"] = unused_guides(selected[0], documents, root) if len(selected) == 1 else ()
+        run.update(scanned=root, texts=documents, reads={}, pairs={})
+        run["unused"] = {agent: unused_guides(agent, documents, root) for agent in selected}
+
+    def name_agents(candidates):
+        for item in candidates if selected else ():
+            paths = tuple(place["path"] for place in item["evidence"])
+            item["agents"] = holders(verdict(paths), item["confidence"] == "strong")
+        return candidates
 
     def scan_documents(documents, *args, **options):
         note_unused(documents, options.get("root"))
-        return _KNOWN_SCAN(documents, *args, **options)
+        report = _KNOWN_SCAN(documents, *args, **options)
+        name_agents(report["candidates"])
+        return report
 
     def observations(report, documents, root):
         note_unused(documents, root)
-        return known_observations(report, documents, root)
+        return name_agents(known_observations(report, documents, root))
 
     def compare(paths, left, right, *args, **options):
         if selected:
             # The scanner ranks by selectors and by one flag. Hand it the decision in that flag.
             left = replace(left, globs=(), uncertain=scope(paths) != STRONG)
             right = replace(right, globs=(), uncertain=False)
-        found = _KNOWN_COMPARE(paths, left, right, *args, **options)
-        if any(path in run["unused"] for path in paths) or (
-                len(selected) == 1 and _never_together(selected[0], paths)):
-            found = [dict(item, confidence="review") if item["confidence"] == "strong" else item for item in found]
-        return found
+        return _KNOWN_COMPARE(paths, left, right, *args, **options)
 
     def loading_notes(documents, **options):
         if selected and "claude" not in selected:
             options["resolved"] = None  # The traced imports describe Claude Code.
         notes = [n for n in _KNOWN_NOTES(documents, **options) if _codex_or_claude(n, selected)]
-        if selected == ("claude",):
+        if "claude" in selected:
             # The scanner follows guides only. Do not call an import uncertain that was followed to its end.
             notes = [dict(n, kind="claude-no-import",
                           message="No @ mention leads to AGENTS.md. Claude Code defaults to CLAUDE.md here.",
                           check="If these rules should be shared, import AGENTS.md in CLAUDE.md. Verify with /memory.")
-                     if n["kind"] == "claude-import-unresolved" and n["target"] in run["unused"] else n for n in notes]
+                     if n["kind"] == "claude-import-unresolved" and n["target"] in run["unused"]["claude"] else n
+                     for n in notes]
         told = [n["target"] for n in notes if n["kind"].startswith("claude-")]
         return notes + agent_notes(documents, selected, options.get("changes"), run["scanned"], told)
 
@@ -1269,7 +1442,7 @@ def reading(selected=()):
         changes.extend((module, name, new) for module in list(sys.modules.values())
                        if known is not None and module is not None
                        and getattr(module, "__dict__", {}).get(name) is known)
-    if selected:
+    if selected and selected != ALL:
         kept = [tuple(path for path in paths if set(readers(path)) & set(selected)) for paths in review.TOOL_PATHS]
         changes.append((review, "TOOL_PATHS", tuple(paths for paths in kept if paths)))
     with _changed(changes):

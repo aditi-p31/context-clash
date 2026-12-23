@@ -18,7 +18,7 @@ import clash_agents
 import clash_inputs
 import clash_sarif
 import context_clash_review as review
-from tests.test_agents import ROOT, Project
+from tests.test_agents import EVERY, ROOT, Project
 
 MARKER = "planted-marker-8841"
 
@@ -94,7 +94,7 @@ class SarifTests(Project):
         self.assertEqual(unquote(location["uri"]), "mono repo/apps/déjà vu [x] {0}/AGENTS.md")
         self.assertEqual(location["uriBaseId"], "%SRCROOT%")
         self.assertIn(r"déjà vu \[x\] {{0}}/CLAUDE.md:1](1)", run["results"][0]["message"]["text"])
-        self.assertEqual(run["automationDetails"]["id"], "context-clash/mono%20repo/")
+        self.assertEqual(run["automationDetails"]["id"], "context-clash/mono%20repo/guides=all/")
 
     def test_fingerprints_survive_unrelated_edits(self):
         def prints(run):
@@ -157,6 +157,8 @@ class SarifTests(Project):
         taken = self.put("taken.sarif")
         new = self.root / "new.sarif"
         for args in (("--sarif", taken), ("--sarif", self.root / "x.json"), ("--gitlab", self.root / "x.sarif"),
+                     # A later scan would read this file as the package file of the project.
+                     ("--gitlab", self.root / "package.json"), ("--gitlab", self.root / "Package.JSON"),
                      ("--sarif-include-text",), ("--path-prefix", "a"), ("--sarif", new, "--path-prefix", "../a"),
                      ("--sarif", new, "--path-prefix", "C:/a"), ("--sarif", new, "--pair", "a", "b"),
                      ("--sarif", new, "--focus", "a:1"), ("--sarif", new, "--related-since=main")):
@@ -188,20 +190,63 @@ class SarifTests(Project):
     def test_the_file_says_for_which_agents_it_was_made(self):
         self.conflict()
         self.put("apps/.clinerules/a.md", "Be brief.\n")
-        expected = {(): ("none named", ""), ("--agents", "all"): ("all", "agents=all/"),
+        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
+        every = ",".join(reversed(EVERY))
+        expected = {(): ("none named", "guides=all/"), ("--root-only",): ("none named", "guides=root-only/"),
+                    ("--agents", "all"): ("all", "agents=all/"), ("--agents", every): ("all", "agents=all/"),
                     ("--agents", "Cline, claude-code"): ("claude,cline", "agents=claude,cline/"),
-                    ("--agents", "cline"): ("cline", "agents=cline/")}
+                    ("--agents", "claude,cline,claude"): ("claude,cline", "agents=claude,cline/"),
+                    ("--agents", "cline"): ("cline", "agents=cline/"),
+                    ("--agents", "all", "--root-only"): ("all", "guides=root-only/agents=all/"),
+                    ("--root", "--agents", "claude"): ("claude", "guides=root-only/agents=claude/")}
         for args, (agents, last) in expected.items():
             code = 2 if agents == "cline" else 0
+            with self.subTest(args=args):
+                self.assertIn("`context-clash/" + last.replace("agents=cline", "agents=claude,cline").replace(
+                    "only/agents=claude/", "only/agents=claude,cline/") + "`", text)
             run = self.scan(*args, code=code)
             self.assertEqual((run["properties"]["agents"], run["automationDetails"]["id"]),
                              (agents, "context-clash/" + last))
             run = self.scan(*args, "--path-prefix", "apps/agents=x", code=code)
             self.assertEqual(run["automationDetails"]["id"], "context-clash/apps/agents%3Dx/" + last)
-        text = (ROOT / "docs/sarif.md").read_text(encoding="utf-8")
         for word in ("`none named`", "`context-clash/agents=claude,cline/`"):
             self.assertIn(word, text)
         self.assertNotIn("category: ", text)
+
+    def test_a_part_of_a_checkout_needs_its_place(self):
+        """The file of one folder must not replace the results of the whole checkout."""
+        self.conflict("apps/web/")
+        self.conflict()
+        (self.root / ".git").mkdir()
+        for option, name in (("--sarif", "part.sarif"), ("--gitlab", "part.json")):
+            path = self.root / name
+            for folder in ("apps/web", "apps"):
+                for more in ((), ("--root-only",), ("--agents", "all"), ("--path-prefix", ".")):
+                    code, out, err = self.run_cli(self.root / folder, option, path, *more)
+                    self.assertEqual((code, out, len(err.splitlines())), (2, "", 1))
+                    self.assertIn("--path-prefix", err)
+                    self.assertNotIn(str(self.root), err)
+                    self.assertFalse(path.exists())
+            self.assertEqual(self.run_cli(self.root / "apps/web", option, path, "--path-prefix", "apps/web")[0], 0)
+        run = json.loads((self.root / "part.sarif").read_text(encoding="utf-8"))["runs"][0]
+        self.assertEqual(run["automationDetails"]["id"], "context-clash/apps/web/guides=all/")
+        self.assertEqual(self.scan()["automationDetails"]["id"], "context-clash/guides=all/")
+        # Without a file nothing has to be told apart. The top of an inner checkout is a top too.
+        self.assertEqual(self.run_cli(self.root / "apps/web")[0], 0)
+        self.put("apps/web/.git", "gitdir: ../../.git/modules/web\n")
+        self.assertEqual(self.run_cli(self.root / "apps/web", "--sarif", self.root / "inner.sarif")[0], 0)
+
+    def test_shared_files_say_for_which_agents_a_finding_holds(self):
+        self.put("AGENTS.override.md", "Run `npm ci`.\n")
+        self.put("AGENTS.md", "Never run `npm ci`.\n")
+        table = self.root / "t.json"
+        result, = self.scan("--agents", "codex,continue", "--gitlab", table)["results"]
+        self.assertEqual((result["level"], result["properties"]["agents"]),
+                         ("note", {"both": ["codex"], "first": [], "second": []}))
+        for text in (result["message"]["text"], json.loads(table.read_text(encoding="utf-8"))[0]["description"]):
+            self.assertTrue(text.endswith(" May load both guides: OpenAI Codex."), text)
+        result, = self.scan()["results"]
+        self.assertEqual(result["properties"], {"confidence": "strong"})
 
     def test_the_root_only_note_names_its_agent(self):
         self.put("AGENTS.md", "Be brief.\n")
@@ -295,6 +340,8 @@ class ActionSarifTests(Project):
         self.review(CLASH_FAIL_ON="strong", code=1)
         self.assertIn(".clinerules/a.md", self.shared)
         self.review(CLASH_FAIL_ON="strong", code=1, CLASH_AGENTS="cline")
+        self.assertIn("| Second guide | Agents |\n| --- | --- | --- | --- | --- |\n", self.shared)
+        self.assertIn("| `AGENTS.md:1` | Loads both guides: Cline. |\n", self.shared)
         for agents, files in (("", 1), ("kiro", 1)):
             self.review(CLASH_FAIL_ON="never", CLASH_AGENTS=agents)
             self.assertIn(f"files={files}\n", self.shared)
@@ -322,7 +369,13 @@ class ActionSarifTests(Project):
                 run = json.loads((self.workspace / f"{number}.sarif").read_text(encoding="utf-8"))["runs"][0]
                 self.assertEqual(run["properties"]["agents"], shown or "none named")
                 self.assertEqual(run["automationDetails"]["id"],
-                                 "context-clash/" + (f"agents={shown}/" if shown else ""))
+                                 "context-clash/" + (f"agents={shown}/" if shown else "guides=five-families/"))
+                if shown:
+                    # The same scope has the same category from the command.
+                    local = self.root / f"{number}.sarif"
+                    self.run_cli(self.workspace, "--agents", agents, "--sarif", local)
+                    details = json.loads(local.read_text(encoding="utf-8"))["runs"][0]["automationDetails"]
+                    self.assertEqual(details, run["automationDetails"])
         # A run that is refused has no summary, so it gets no line either.
         self.review("0.sarif", 2, CLASH_AGENTS="kiro")
         self.assertNotIn("Agents in this review", self.shared)
@@ -436,8 +489,9 @@ class ActionSarifTests(Project):
         os.symlink(str(self.put("outside.md")), str(self.workspace / "base/WARP.md"))
         self.review(CLASH_AGENTS="", **snapshots)
         self.assertIn("absent_coverage_notes=0\n", self.shared)
-        self.review(CLASH_AGENTS="all", **snapshots)
-        self.assertIn("absent_coverage_notes=1\n", self.shared)
+        # The base is not fully read, so nothing can be said about what is new.
+        self.review(CLASH_AGENTS="all", code=2, **snapshots)
+        self.assertIn("Comparison unavailable", self.log)
 
     def test_local_command_gives_the_same_result(self):
         self.guides()
@@ -451,9 +505,22 @@ class ActionSarifTests(Project):
         self.guides()
         self.put("CLAUDE.md", "\0", root=self.workspace)
         self.review("clash.sarif", 2, CLASH_FAIL_ON="strong")
-        self.review("clash.sarif", 0)
+        self.review("clash.sarif", 2)
+        self.assertIn("No SARIF file was created, because the scan is incomplete.", self.log)
         self.assertIn("status=incomplete", self.shared)
         self.assertFalse((self.workspace / "clash.sarif").exists())
+        # Without the input nothing is missing.
+        self.review()
+        self.assertIn("status=incomplete", self.shared)
+        # A file without the finding of a subfolder that was not read could close its alert.
+        self.put("CLAUDE.md", "Be brief.\n", root=self.workspace)
+        self.put(".kiro/steering/a.md", "Be brief.\n", root=self.workspace)
+        self.put("shared/a.md", "Never run `npm ci`.\n", root=self.workspace)
+        os.symlink("../../shared", str(self.workspace / ".kiro/steering/linked"))
+        for agents in ("kiro", "all"):
+            self.review("clash.sarif", 2, CLASH_FAIL_ON="strong", CLASH_AGENTS=agents)
+            self.assertIn("No SARIF file was created, because the scan is incomplete.", self.log)
+            self.assertFalse((self.workspace / "clash.sarif").exists())
 
     def test_snapshots_do_not_share_headers(self):
         header = "---\nglobs: '**/*.ts'\n---\n"
@@ -533,8 +600,12 @@ class BatchTests(Project):
         self.assertEqual([f["path"] for f in data[0]["files"]], [".clinerules/a.md", "AGENTS.md"])
         self.assertNotEqual(data[0]["guides_sha256"], data[1]["guides_sha256"])
         self.assertIn("codex", data[0]["files"][1]["agents"])
+        self.assertEqual({(r["agents"], len(d["selected_agents"])) for r, d in zip(rows, data)}, {("none named", 0)})
         rows = scan("c", "--agents", "codex")[1].decode("utf-8").splitlines()
         self.assertEqual(json.loads(rows[0])["guides"], 1)
+        rows = scan("d", "--agents", "all")
+        self.assertIn(b",all,", rows[0])
+        self.assertEqual(json.loads(rows[1].decode("utf-8").splitlines()[0])["selected_agents"], list(EVERY))
 
     def table(self, *folders, code=0, name="t", out=None):
         """Run the example and return the output and the rows."""
@@ -560,6 +631,17 @@ class BatchTests(Project):
                 self.assertIn(option, err)
                 self.assertNotIn(str(self.root), err)
                 self.assertFalse(good.exists())
+        # A table with the name of a guide would be a guide of the next scan. A second value would be lost.
+        lines = self.root / "ok.jsonl"
+        for args, text in ((("--csv", self.root / "one/CLAUDE.md", "--jsonl", lines), "Choose a .csv file"),
+                           (("--csv", good, "--jsonl", self.root / "one/package.json"), "a .jsonl file"),
+                           (("--csv", good, "--jsonl", lines, "--agents", "cline", "--agents", "codex"), "only once"),
+                           (("--csv", good, "--csv", self.root / "b.csv", "--jsonl", lines), "only once")):
+            with self.subTest(text=text), patch.object(clash_inputs, "load_project", side_effect=AssertionError):
+                code, out, err = self.run_cli(self.root / "one", *args, run=main)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(text, err)
+        self.assertEqual(sorted(path.name for path in (self.root / "one").iterdir()), ["AGENTS.md"])
         # A folder that goes away during the scan leaves no file behind, so the same command works later.
         (self.root / "out").mkdir()
         known = clash_agents._load
@@ -694,7 +776,7 @@ class BatchTests(Project):
             self.assertEqual(json.loads(lines.read_text(encoding="utf-8"))["other_files_read"], [])
             self.assertNotIn(MARKER, table.read_text(encoding="utf-8") + lines.read_text(encoding="utf-8"))
         self.assertEqual([(r["agents"], r["strong"], r["mentions_read"]) for r in rows],
-                         [("all", "1", "0"), ("claude", "0", "1"), ("claude", "1", "1"), ("claude codex", "1", "0")])
+                         [("all", "1", "1"), ("claude", "0", "1"), ("claude", "1", "1"), ("claude codex", "1", "1")])
         self.assertEqual(len({r["guides_sha256"] for r in rows}), 1)
         self.assertNotEqual(rows[1]["other_files_sha256"], rows[2]["other_files_sha256"])
 
@@ -733,8 +815,8 @@ class BatchTests(Project):
                 for word in private:
                     self.assertNotIn(word, shared)
                 self.assertEqual((row["mentions_read"], row["mentions_not_found"], row["other_files"],
-                                  row["other_files_read"]), ((0, 0) if agent == "all" else (2, 3)) + (0, []))
-                self.assertEqual(bool(row["other_files_sha256"]), agent != "all")
+                                  row["other_files_read"]), (2, 3, 0, []))
+                self.assertTrue(row["other_files_sha256"])
 
     def test_combined_digest_follows_the_mentioned_files(self):
         root, _ = self.mentions("claude", "c")

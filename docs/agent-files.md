@@ -19,15 +19,15 @@ python3 clash_options.py /path/to/project --agents cline,codex
 
 The installed `context-clash` command, `context_clash_review.py` and the commit hook do not use this table yet. They read the files that they read before. The Action uses it only if the workflow sets the input `agents`. See [the Action guide](action.md#read-more-agents-and-write-a-sarif-file).
 
-`--list-agents` prints the table. Add `--format json` for a program. There the key `pages_read` holds the date. `--agents` limits a review to the guides that the named agents read. It also takes common long names, such as `openai-codex`, `augment-code` and `github-copilot`. A word that it does not know is refused and named in the message. If the named agents read no guide, the report says so. `--agents all` is the same as leaving it out. `--root-only` still reviews only the original root files. It can be combined with `--agents`.
+`--list-agents` prints the table. Add `--format json` for a program. There the key `pages_read` holds the date. `--agents` limits a review to the guides that the named agents read. It also takes common long names, such as `openai-codex`, `augment-code` and `github-copilot`. A word that it does not know is refused and named in the message. If the named agents read no guide, the report says so. `--agents all` names every agent. It reads the same guides as a scan without `--agents`, and it judges each pair by the pages of the agents, as [Scope](#scope) says. `--root-only` still reviews only the original root files. It can be combined with `--agents`. It then does not see that an agent leaves a guide out because of a file that is not among them, such as `AGENTS.override.md`.
 
 ## The table
 
 An entry counts in any folder of the project. An entry that starts with `/` counts in the project root only, for a file and for a rule folder. `*` stands for file names, and `**` stands for subfolders. An entry without `**` covers only the files directly in the folder.
 
-An agent is named for a guide only where its page says that it reads that file in that place. If a page names no place, only the project root counts here. A guide that no page covers in its place is listed without an agent. One example is `.gemini/GEMINI.md`, which the Gemini CLI page names for the home folder only. The tool read this file before, and it still reads it without `--agents`.
+An agent is named for a guide only where its page says that it reads that file in that place. If a page names no place, only the project root counts here. A guide that no page covers in its place is listed without an agent. One example is `.gemini/GEMINI.md`, which the Gemini CLI page names for the home folder only. The tool read this file before, and it still reads it without `--agents` and with `--agents all`.
 
-If an agent's own rule folder or dot file is in a subfolder and its page names the root only, the tool still reads it without `--agents`. An example is `apps/web/.clinerules/a.md`. The report names no agent for it and adds the note `agent-root-only`, because the subfolder may be opened as a project of its own. With `--agents cline` such a file is not read, and the same note names it. Scan the subfolder on its own to review it. This does not hold for plain names such as `apps/web/replit.md`, or for a single file named `.clinerules` in a subfolder. These are never read there.
+If an agent's own rule folder or dot file is in a subfolder and its page names the root only, the tool still reads it without `--agents` and with `--agents all`. An example is `apps/web/.clinerules/a.md`. The report names no agent for it and adds the note `agent-root-only`, because the subfolder may be opened as a project of its own. With `--agents cline` such a file is not read, and the same note names it. Scan the subfolder on its own to review it. This does not hold for plain names such as `apps/web/replit.md`, or for a single file named `.clinerules` in a subfolder. These are never read there.
 
 Case is ignored, except for `AGENT.md`, `AGENTS.override.md`, `QWEN.md`, `WARP.md` and `replit.md`. These need the spelling in the table, because `docs/agent.md` or `docs/qwen.md` is usually an ordinary page. The Warp page allows any case. A lower-case `warp.md` is read in the project root and nowhere else.
 
@@ -77,7 +77,7 @@ Some files are personal by the agent's own page, such as `CLAUDE.local.md` and `
 
 ## Scope
 
-If you name agents with `--agents`, two guides are left out by their headers only if the header keys, valid YAML and separate patterns make it certain that no named agent loads both for one file. Every other pair is compared, as `strong` if the page of a named agent says that both load in every session, and else as `review`. A doubtful case is shown, never hidden.
+If you name agents with `--agents`, also with `all`, two guides are left out by their headers only if the header keys, valid YAML and separate patterns make it certain that no named agent loads both for one file. Every other pair is compared, as `strong` if the page of a named agent says that both load in every session, and else as `review`. A doubtful case is shown, never hidden.
 
 Certain means that all of this holds for each named agent that reads both files.
 
@@ -85,9 +85,9 @@ Certain means that all of this holds for each named agent that reads both files.
 2. Both headers are certainly valid YAML. See [headers that may not be valid YAML](#headers-that-may-not-be-valid-yaml).
 3. The patterns of the two files cannot match a common file by the matching rule of that agent. See [how patterns match](#how-patterns-match).
 
-If you name several agents, each of them decides on its own and the highest answer counts. So a list is never quieter than one of its agents. With `--agents claude,grok`, two rules in `.claude/rules` with separate `paths` are compared, because the [Grok Build page](https://docs.grok.com/build/features/project-rules.md) says that Grok Build removes the header and loads both files. With `--agents claude` they are not compared. A named agent that reads only one of the two files is held against each named agent that reads only the other, by the same three points. So one more name in the list never lowers a match from `strong` to `review`. A list reads more files than one agent, so it can reach the size limits below sooner.
+If you name several agents, each of them decides on its own and the highest answer counts. So a list is never quieter than one of its agents, and `all` shows every finding that one of the agents shows alone, at least as strong. With `--agents claude,grok`, two rules in `.claude/rules` with separate `paths` are compared, because the [Grok Build page](https://docs.grok.com/build/features/project-rules.md) says that Grok Build removes the header and loads both files. With `--agents claude` they are not compared. A named agent that reads only one of the two files is held against each named agent that reads only the other, by the same three points. So one more name in the list never lowers a match from `strong` to `review`, and an agent that reads neither file changes nothing. `all` also shows, as `review`, a pair that a scan without `--agents` compares and that no agent loads together. A list reads more files than one agent, so it can reach the size limits below sooner.
 
-A scan without `--agents`, or with `--agents all`, is outside this rule. The reading of headers in the files of the original five families does not change. More guides are read, so a project with new guides can get new findings.
+A scan without `--agents` is outside this rule. The reading of headers in the files of the original five families does not change. More guides are read, so a project with new guides can get new findings.
 
 Two more cases are left out by the place of the files and not by a header: guides in two folders of which neither holds the other, such as `apps/web` and `apps/api`, and rules for two different Roo Code modes.
 
@@ -120,7 +120,7 @@ These are sentences from the pages behind the table.
 - The [Cline page](https://docs.cline.bot/customization/cline-rules.md) names `paths` as the supported conditional and says that rules without front matter are always active. It also says that `paths: []` turns a rule off. The tool still compares such a rule and can report it as `review`.
 - The pages of [Kiro](https://kiro.dev/docs/steering/), [Augment Code](https://docs.augmentcode.com/cli/rules.md) and [Continue](https://docs.continue.dev/customize/deep-dives/rules) name the default for a header without the key.
 
-**Plain guides.** No page names a header key that limits a plain guide such as `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`. So with named agents, a `paths`, `globs` or `applyTo` header there never leaves a pair out. A match can be `strong` where the page of the agent says that the file always applies. These are the pages of Cursor (`CLAUDE.md`, on its [second page](https://docs.grok.com/build/agents-window/help/customization/rules.md)), Kiro (`AGENTS.md`), Google Antigravity (`AGENTS.md` and `GEMINI.md`), Windsurf (all its plain guides) and Grok Build (all its plain guides, which load in full). The [Antigravity page](https://antigravity.google/docs/rules/) says: "Antigravity keeps standalone AGENTS.md and GEMINI.md files continuously active (always_on)." For every other agent such a match is `review`. Without `--agents`, or with `--agents all`, such a header still limits scope, as before.
+**Plain guides.** No page names a header key that limits a plain guide such as `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`. So with named agents, a `paths`, `globs` or `applyTo` header there never leaves a pair out. A match can be `strong` where the page of the agent says that the file always applies. These are the pages of Cursor (`CLAUDE.md`, on its [second page](https://docs.grok.com/build/agents-window/help/customization/rules.md)), Kiro (`AGENTS.md`), Google Antigravity (`AGENTS.md` and `GEMINI.md`), Windsurf (all its plain guides) and Grok Build (all its plain guides, which load in full). The [Antigravity page](https://antigravity.google/docs/rules/) says: "Antigravity keeps standalone AGENTS.md and GEMINI.md files continuously active (always_on)." For every other agent such a match is `review`. Without `--agents` such a header still limits scope, as before.
 
 ### Headers that may not be valid YAML
 
@@ -144,7 +144,7 @@ This is what the pages say about a header that does not parse. All were read on 
 
 The [Antigravity page](https://antigravity.google/docs/rules/), read on 2026-12-22, says that missing or malformed front matter fails open, but only about `AGENTS.md` and `GEMINI.md`. For a rule file it says only that a missing header or an unknown trigger discards the file.
 
-The report has one note for each such file, `agent-header-loads` or `agent-header-unclear`. It names the file and what the page says, and it quotes nothing from the header. The fix is to put the pattern in quotes and to use simple lines. The notes need `--agents` with a name.
+The report has one note for each such file, `agent-header-loads` or `agent-header-unclear`. It names the file and what the page says, and it quotes nothing from the header. The fix is to put the pattern in quotes and to use simple lines. The notes need `--agents`.
 
 ### How patterns match
 
@@ -163,20 +163,26 @@ No page says whether case counts. The tool ignores case, so it compares more. A 
 
 ### Without named agents
 
-A scan without `--agents`, or with `--agents all`, reads headers as follows.
+A scan without `--agents` reads headers as follows.
 
-- In `.claude/rules`, `.cursor/rules`, `.github/instructions` and in plain guides, each of the keys `paths`, `globs` and `applyTo` limits scope. The tool read these before this table, and nothing changed. So two rules with `alwaysApply: true` and `globs` for different files are left out by scope. Name the agent to compare them.
+- In `.claude/rules`, `.cursor/rules`, `.github/instructions` and in plain guides, each of the keys `paths`, `globs` and `applyTo` limits scope. The tool read these before this table, and nothing changed. So two rules with `alwaysApply: true` and `globs` for different files are left out by scope. Name the agent, or use `--agents all`, to compare them.
 - In the other rule folders, the keys in the table above limit scope, and the same headers are always active. The check for valid YAML, the exact spelling of keys and the matching rule of the agent do not apply, and a `regex` beside `globs` changes nothing.
 
 ### Folders, limits and links
 
 A guide in an agent folder governs the folder that holds the agent folder. `apps/web/.kiro/steering/a.md` is compared with guides for `apps/web`, not with guides for `apps/api`. With named agents, a guide without a header in `apps/web` is still compared with a rule in the project root whose pattern names only `apps/api`. Only one of the two has a header that limits it, so a match is `review`.
 
-**Limits.** The size and count limits did not change. One scan reads up to 128 guides and 8 MiB. The files of the added agents count toward these limits once they are read. If they pass a limit, the scan is `incomplete` and keeps the guides that the tool read before. With `--agents LIST` it keeps none. Pages such as `docs/agent.md` are not read and do not count. With `--agents LIST` only the guides of those agents count.
+**Limits.** The size and count limits did not change. One scan reads up to 128 guides and 8 MiB. The files of the added agents count toward these limits once they are read. If they pass a limit, the scan is `incomplete` and keeps the guides that the tool read before. With `--agents LIST` it keeps none, and with `--agents all` it keeps them. Pages such as `docs/agent.md` are not read and do not count. With `--agents LIST` only the guides of those agents count.
 
 **Files, folders and links.** A new name counts only if it is a regular file where the table names a file, or a folder where the table names a folder. A folder named `.rules`, a named pipe named `.goosehints` or a file named `.agents` is no guide. A folder with a new name that cannot be read is passed over without a message, as before. With `--agents`, such a folder of a named agent is a scan limitation.
 
-The scan follows no links. A link with a new name, such as `.agents` or `WARP.md`, does not make the scan `incomplete`. If it leads to guides that were read under their own names, the report does not mention it. Otherwise the note `agent-link-skipped` names it. A link that leads nowhere, or to a folder where the table names a file, is passed over. A link named `.claude`, `.cursor`, `.gemini` or `.github` is a scan limitation, as before. With `--agents` this holds only if a named agent reads that folder.
+The scan follows no links. A link that leads nowhere, or to a folder where the table names a file, is passed over. A link named `.claude`, `.cursor`, `.gemini` or `.github` is a scan limitation, as before. With `--agents` this holds only if a named agent reads that folder. A limitation makes the scan `incomplete`, and the exit code is 2.
+
+- Without `--agents`, another link with a new name, such as `.agents` or `WARP.md`, does not make the scan `incomplete`. If it leads to guides that were read under their own names, the report does not mention it. Otherwise the note `agent-link-skipped` names it.
+- With `--agents`, such a link is a scan limitation and gets the note if a named agent reads a guide of this name. This also holds for a linked subfolder of a rule folder, such as `.kiro/steering/web`, if the page of the agent names subfolders.
+- With `--agents`, a link is no limitation if it leads to a guide that was read and that stands in for it. An example is a `WARP.md` that leads to the `AGENTS.md` beside it. All of this must hold. Both names govern the same folder. Each named agent that reads the link also reads the target and leaves out the same other guides. No named agent gives the header of the target a narrower scope. So a `QWEN.md` that leads to `AGENTS.md` is a limitation, and so is a link from `.kiro/steering` to `.clinerules`. Qwen Code and Kiro do not read these targets under their own names.
+
+**Names that are passed over in a rule folder.** The scan does not read a file or a subfolder whose name starts with a dot. It also does not read a subfolder named `bin`, `bower_components`, `build`, `coverage`, `dist`, `node_modules`, `obj`, `out`, `site-packages`, `target`, `vendor`, `venv` or `__pycache__`. With `--agents` this is a scan limitation if a named agent would read a guide there, and the report names the place. Rename it to have it read. A folder named `.git` never counts. Outside rule folders the same folders, other hidden folders and links to ordinary folders are passed over without a message, also with `--agents`.
 
 Inside a new hidden folder the tool enters only the rule folders from the table.
 
@@ -185,7 +191,9 @@ Inside a new hidden folder the tool enters only the rule folders from the table.
 `--fail-on strong` stops on a direct match of two lines, also when no single agent reads both guides. Two cases are handled.
 
 - Rules for two different Roo Code modes, such as `.roo/rules-code` and `.roo/rules-architect`, are never compared. They count as pairs excluded by scope.
-- If `--agents` names one agent, and its page says that it leaves one of the two guides out, a direct match is shown as `review`. An example is `AGENTS.override.md` beside `AGENTS.md` with `--agents codex`. Without `--agents`, or with two or more names, such a match stays `strong`, because another agent can read the second guide.
+- If a named agent reads both guides, and its page says that it leaves one of them out, a direct match is `review` for this agent. An example is `AGENTS.override.md` beside `AGENTS.md` with `--agents codex`. Each named agent decides this for itself, so `--agents codex,continue` gives `review` too. Continue reads neither of the two files.
+
+The match is `strong` if one named agent loads both guides, or if one named agent loads the first guide and another one loads the second. With `--agents codex,cursor` the same two files are `strong`, because Codex loads the override and Cursor loads `AGENTS.md`. The two agents then get different orders. Name only one agent to leave such matches out of the gate. Without `--agents` such a match stays `strong`, as before.
 
 The tool knows this for these agents: Amp (`amp`), Google Antigravity (`antigravity`), Augment Code (`augment`), Claude Code (`claude`), OpenAI Codex (`codex`), Firebase Studio (`firebase`), JetBrains Junie (`junie`), Kilo Code (`kilo`), OpenCode (`opencode`), OpenHands (`openhands`), Roo Code (`roo`), Warp (`warp`), Windsurf (`windsurf`), and Zed (`zed`). For every other agent, two guides of that agent are compared as if both load.
 
@@ -220,25 +228,27 @@ Most rules with other front matter can only be `review`, so `--fail-on strong` d
 
 If a project holds at least one of the new files, or if you use `--agents`, the report names the agents of each guide. With `--agents` it names only the selected ones. The JSON report has the same list under `agents`.
 
+With `--agents` each finding also says for which agents it holds with its strength. The text, the HTML report, the job summary of the Action and the two shared files say it in one sentence after the check, with a number if there are more than three agents. The JSON report has the full lists under `agents` in each finding. `both` lists the agents that give this finding alone. `first` and `second` list the agents for which only one of the two guides counts, the first or the second.
+
 A new guide is a regular file that the tool reads only because of this table. That includes a file with such a name that is not readable text, for example a binary file named `.rules`. The scan is then `incomplete`, as with the old names.
 
-Without `--agents`, or with `--agents all`, a project without a new guide gets the same report and the same exit code as before. These are all the exceptions.
+Without `--agents` a project without a new guide gets the same report and the same exit code as before. These are all the exceptions.
 
 1. A link with a new name leads to a file or a readable folder outside the project, to a file in the project that the scan did not read, or to a folder that can hold a guide that was not read. The report gets one note for each link. The exit code stays the same.
 2. A new guide, so a regular file, was deleted since the revision in `--changed-since` or `--review-since`. It is listed as a changed guide, as with the old names. With `--changed-since` the exit code stays the same. With `--review-since` the scan is `incomplete` and the exit code is 2.
 3. The new hidden folders hold more than 250,000 entries and no guide. The scan is `incomplete` and the exit code is 2. The old guides are still compared.
-4. The Action has the input `agents` and compares two snapshots, and only the base has a new guide. The summary counts it as a changed guide and its pairs as lost. The findings and the exit code stay the same. If that guide cannot be read, the base scan is `incomplete`. The comparison is then unavailable, and with `fail-on` set to `strong` or `any` the exit code is 2. Cases 1 and 3 can also be in the base only. The summary then counts the note as gone, or the comparison is unavailable in the same way.
+4. The Action has the input `agents` and compares two snapshots, and only the base has a new guide. The summary counts it as a changed guide and its pairs as lost. The findings and the exit code stay the same. If that guide cannot be read, the base scan is `incomplete`. The comparison is then unavailable, and with `fail-on` set to `strong` or `any` the exit code is 2. Cases 1 and 3 can also be in the base only. The summary then counts the note as gone, or the comparison is unavailable in the same way. A link as in case 1 also makes it unavailable, because `agents` is set.
 
-**An `AGENTS.md` that Claude Code may not load.** If you name `claude`, the note `claude-no-import` can name an `AGENTS.md` in a subfolder. It appears if a `CLAUDE.md` in the project root makes Claude Code leave that file out by default and no `@` mention leads to it. This follows the [Claude Code page](https://code.claude.com/docs/en/memory.md), read on 2026-12-22. The pair is still compared and shown. For two guides in one folder the tool had this note before.
+**An `AGENTS.md` that Claude Code may not load.** If you name `claude` in a list, the note `claude-no-import` can name an `AGENTS.md` in a subfolder. It appears if a `CLAUDE.md` in the project root makes Claude Code leave that file out by default and no `@` mention leads to it. This follows the [Claude Code page](https://code.claude.com/docs/en/memory.md), read on 2026-12-22. The pair is still compared and shown. For two guides in one folder the tool had this note before.
 
 These six notes are new. They are not conflicts. With `--agents`, a note about an agent appears only if you named that agent. This also holds for the older notes about Claude Code and Codex, and for the list of imports, which describes Claude Code. Notes about blocks that Next.js writes are about no agent and always appear.
 
-- `agent-first-match` says that one agent prefers one of two guides in a folder. Without `--agents` it appears only when a file that belongs to that agent alone is present.
+- `agent-first-match` says that one agent prefers one of two guides in a folder. Without `--agents`, and with `--agents all`, it appears only when a file that belongs to that agent alone is present.
 - `agent-root-only` names an agent that reads this kind of guide from the project root only. This one is in a subfolder.
 - `agent-link-skipped` says that a link can lead to a guide that was not read.
 - `agent-rule-discarded` says that Google Antigravity drops a rule file because its front matter has no known trigger.
 - `agent-header-loads` says that the header of a rule file does not look like valid YAML, and that the page of a named agent says that the rule then loads without a limit.
-- `agent-header-unclear` says that the header may not be valid YAML and that its scope stays unclear, because the page is silent or because the tool cannot tell whether the header parses. Both need `--agents` with a name.
+- `agent-header-unclear` says that the header may not be valid YAML and that its scope stays unclear, because the page is silent or because the tool cannot tell whether the header parses. Both need `--agents`.
 
 This is real output from a synthetic project with three guides. The command was `python3 clash_options.py demo --agents kiro,codex`.
 
@@ -257,10 +267,10 @@ Review candidates: 1. A scan cannot establish that the files agree.
 [review / runtime-version] Different Node.js version requirements (18 and 20).
   .kiro/steering/typescript.md:7  Use Node.js 18.
   AGENTS.md:4  Use Node.js 20.
-  Check: Compare the runtime pin with the build configuration and CI matrix.
+  Check: Compare the runtime pin with the build configuration and CI matrix. May load both guides: Kiro.
 ```
 
-A match between two guides does not mean that one agent reads both. Check the list of agents above the findings.
+Without `--agents`, a match between two guides does not mean that one agent reads both. Check the list of agents above the findings.
 
 ## Many checkouts in one table
 
@@ -272,12 +282,12 @@ python3 examples/scan_checkouts.py checkouts/one checkouts/two --csv table.csv -
 
 The CSV file has one row for each checkout with its commit, the tool version, the date of the agent table, the selected agents, the Python version, status, counts, rule names and two SHA-256 digests. The JSONL file adds each guide path, its digest and its agents, and each `package.json` that the tool looked for with its path and its digest or state. A word after an `@` in a guide can be a file name, a person or a password. So for the mentions that were followed both files hold only the number of files read, the number of targets not found, and their part in one combined digest. They hold no name and no single digest of a mentioned file, unless that file is itself a guide or a `package.json` listed above. Neither file holds a line of a guide or of another file. Both hold the name of the checkout folder, for a repeated name also folders above it, and the JSONL file holds the paths of guides and `package.json` files. Look at them before you share them. Apart from the label of a repeated name, the row of a checkout does not depend on the other checkouts in the same run or on their order.
 
-The folders of both output files must exist, and the files must be new. This is checked before the first scan. The last line of the output counts each status that occurs.
+The folders of both output files must exist, and the files must be new. The first name must end with `.csv` and the second with `.jsonl`, so that no table gets the name of a guide. This is checked before the first scan. The last line of the output counts each status that occurs.
 
 - `checkout` is the name of the folder. If two checkouts have the same name, both get the folder above in front, such as `owner/name`, and more folders if that repeats too.
 - `commit` is the commit that is checked out, if the folder is the top folder of a Git checkout and Git can read it. Otherwise it is empty. Changes that are not committed do not show here, only in the digests.
 - `tool_version` is the version of Context Clash. Also note the commit of the Context Clash checkout beside the table, because preview code can change under one version number.
-- `agent_table` is the date when the pages of the agent table were read. `agents` holds the selected agents, or `all`. `python` is the Python version.
+- `agent_table` is the date when the pages of the agent table were read. `agents` holds the selected agents, or `all`, or `none named` without `--agents`. `python` is the Python version.
 - `status` has four values. `complete` means that all guides that were found were read and at least one pair was compared. `incomplete` means that a file was skipped or a limit was reached, so findings can be missing. `no-comparable-pairs` means that nothing was skipped but there was no pair, for example with one guide. `unreadable` means that the folder is missing or could not be scanned, and the counts are empty.
 - `guides` is the number of guides that were read. `pairs` is the number of pairs of guides that were compared.
 - `candidates` counts findings for each pair of guides, so one line of a guide can be in many of them. A candidate is not a conflict yet. A person has to read both lines first.
@@ -286,7 +296,7 @@ The folders of both output files must exist, and the files must be new. This is 
 - `rules` gives the number of candidates for each rule name. The numbers add up to `candidates`.
 - `guides_sha256` covers the path and the text of each guide that was read.
 - `other_files` is the number of `package.json` files that the check of script names looked for. It looks for one only if two guides name different scripts for the same task. One that is missing has the state `absent`, and one that the tool cannot read has `unreadable`. After 128 of them the state is `not-read`.
-- `mentions_read` and `mentions_not_found` count the files that `@` mentions led to and the targets that do not exist. The tool follows mentions only if `--agents` names just `claude`, `amp` or `antigravity`, and one guide would be left out. See [what the gate stops on](#what-the-gate-stops-on). Otherwise both are 0. If the tool stopped at its limit of 128 files or 8 MiB, both are empty.
+- `mentions_read` and `mentions_not_found` count the files that `@` mentions led to and the targets that do not exist. The tool follows mentions only if `--agents` names `claude`, `amp` or `antigravity`, also with others or as part of `all`, and one guide would be left out. See [what the gate stops on](#what-the-gate-stops-on). Otherwise both are 0. If the tool stopped at its limit of 128 files or 8 MiB, both are empty.
 - `other_files_sha256` is one digest for all of these files together. It covers the `package.json` files, and the mentioned files, folders and links that exist. Targets that do not exist are only counted. If there is nothing to cover, the field is empty. Someone who knows the project and can guess a short file could test the guess against this digest.
 
 Both digests cover the text after decoding as UTF-8, without a byte order mark. Two rows with the same tool version, table date, Python version, `agents` and digests had the same input for the findings. The digests do not cover links, files that were skipped, or other files in the checkout.
@@ -295,6 +305,6 @@ A table from two synthetic checkouts looks like this. Only the first one is a Gi
 
 ```text
 checkout,commit,tool_version,agent_table,agents,python,status,guides,pairs,candidates,strong,coverage_notes,limitations,rules,guides_sha256,other_files,mentions_read,mentions_not_found,other_files_sha256
-one,a191789ea2f123373d6adc7532a9c362df12898d,0.4.1.dev6,2026-12-22,all,3.9.6,complete,3,3,3,1,2,0,command-polarity=1 runtime-version=1 script-name=1,d9a2227528cf33a86672cf1316ede80bd1c403c29c4acda4cbebc733d26e154d,1,0,0,a4d5dc8da0dbbe12dc35f3ec220b79ca29aa184a25d8fb8cb89e80491fc3bed4
-two,,0.4.1.dev6,2026-12-22,all,3.9.6,complete,2,1,0,0,2,0,,3f3f18b10ebce781ec4f7019e8b9c24952d952657b0a481bd5ba1041140f362e,0,0,0,
+one,8d6c49fd75f3cd589e69cb83a893d914aa9ecc6d,0.4.1.dev6,2026-12-22,none named,3.9.6,complete,3,3,3,1,2,0,command-polarity=1 runtime-version=1 script-name=1,0194e9b633af386af5ea2cd21dfe7ad105908f503c19f22d6e115b522d80d0d9,1,0,0,f0ce13bab9bdcd466aa9ef579f9346741fbd67283f63593186f2efabf8a32bdb
+two,,0.4.1.dev6,2026-12-22,none named,3.9.6,complete,2,1,0,0,2,0,,3f3f18b10ebce781ec4f7019e8b9c24952d952657b0a481bd5ba1041140f362e,0,0,0,
 ```

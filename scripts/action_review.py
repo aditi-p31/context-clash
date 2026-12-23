@@ -12,7 +12,7 @@ from pathlib import Path
 ACTION = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ACTION))
 
-from clash_agents import parse_agents, reading
+from clash_agents import holds, parse_agents, reading
 from clash_inputs import _check_links, load_project
 from clash_sarif import NOTES, Guidance, sarif_log, selection, workspace_target, write_json
 from context_clash_review import scan_documents
@@ -212,13 +212,16 @@ def summary(report, counts):
     elif counts["status"] == "no-comparable-pairs":
         lines.extend(["", "No comparison was possible. Check for two readable guides with overlapping scope."])
     if counts["candidates"]:
-        lines.extend(["", "| Confidence | Rule | First guide | Second guide |", "| --- | --- | --- | --- |"])
+        # With named agents each finding says for which of them it holds. The names are constants too.
+        named = any("agents" in candidate for candidate in report["candidates"])
+        lines.extend(["", "| Confidence | Rule | First guide | Second guide |" + " Agents |" * named,
+                      "| --- | --- | --- | --- |" + " --- |" * named])
         for candidate in report["candidates"][:LIMIT]:
             # Rule IDs and confidence are scanner constants. Reasons, checks,
             # section headings and excerpts can all contain repository text.
             a, b = candidate["evidence"]
             lines.append(f"| {candidate['confidence']} | `{candidate['rule']}` | "
-                         f"{reference(a)} | {reference(b)} |")
+                         f"{reference(a)} | {reference(b)} |" + f" {holds(candidate)} |" * named)
         if counts["candidates"] > LIMIT:
             lines.extend(["", f"Showing the first {LIMIT} candidates. Run locally for the rest."])
     if counts["coverage_notes"]:
@@ -277,10 +280,12 @@ def main():
             return 2
     documents, skipped = load_project(project)
     report = scan_documents(documents, skipped, root=project)
-    if sarif and report["status"] != "incomplete":
+    missing = sarif and report["status"] == "incomplete"
+    if sarif and not missing:
         # Uploading a partial file could close alerts whose findings still exist.
         agents = os.environ.get("CLASH_AGENTS", "")
-        write_json(sarif, sarif_log(report, withhold=True, agents=parse_agents(agents) if agents else None))
+        write_json(sarif, sarif_log(report, withhold=True, agents=parse_agents(agents) if agents else None,
+                                    guides="all" if agents else "five-families"))
     extra = compare_snapshots(report, documents, base, project) if base is not None else {}
     candidates = report["candidates"]
     counts = {
@@ -301,6 +306,9 @@ def main():
     print(f"Context Clash {counts['status']}. Compared {quantity(counts['pairs'], 'pair')}. "
           f"Found {quantity(counts['candidates'], 'candidate')} ({counts['strong']} strong). "
           f"{quantity(counts['coverage_notes'], 'coverage note')}.")
+    if missing:
+        print("No SARIF file was created, because the scan is incomplete.", file=sys.stderr)
+        return 2
     if gate == "never":
         return 0
     if counts["status"] != "complete":

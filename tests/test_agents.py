@@ -8,6 +8,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -107,6 +108,9 @@ CASES = {
             ["apps/.rules", "apps/.cursorrules", "apps/AGENTS.md", "apps/web/.clinerules",
              "apps/.github/copilot-instructions.md", "rules", ".rules.md", ".zed/.rules"]),
 }
+
+
+EVERY = tuple(agent.id for agent in clash_agents.AGENTS if agent.reads)
 
 
 def old_main(args):
@@ -421,12 +425,12 @@ class ReadingTests(Project):
                     code, candidates, excluded = scan(name, limited, "--agents", agents)
                     self.assertEqual((candidates, excluded), ([], 1))
                     self.assertNotEqual(code, 1)
+                    self.assertEqual(scan(name, always, "--agents", "all"), (1, ["strong"], 0))
         # Without --agents the old folder keeps the scope that the scanner gives it.
         name, always = self.ALWAYS[0][1:3]
         before = scan(name, always, run=old_main)
         self.assertEqual(before, (0, [], 1))
         self.assertEqual(scan(name, always), before)
-        self.assertEqual(scan(name, always, "--agents", "all"), before)
 
     def test_a_key_that_the_page_does_not_name_never_limits_scope(self):
         """Claude Code ignores every field but paths. The other pages name their keys too."""
@@ -466,18 +470,21 @@ class ReadingTests(Project):
                 with self.subTest(name=name, header=header):
                     self.assertEqual(scan(name, header, header, run=old_main), excluded)
                     self.assertEqual(scan(name, header, header), excluded)
-                    self.assertEqual(scan(name, header, header, "--agents", "all"), excluded)
+                    # Every agent by name is as loud as the loudest of them. Grok Build ignores the first header.
+                    own = (name, header) in ((cursor, globs), (copilot, apply_to))
+                    self.assertEqual(scan(name, header, header, "--agents", "all"),
+                                     strong if name == claude else excluded if own else review)
 
     def test_a_header_in_a_plain_guide_still_limits_scope(self):
         """Without --agents, as on main. No page of an agent names such a key for a plain guide."""
         self.put("AGENTS.md", "---\nglobs: '**/*.ts'\n---\nRun `npm ci`.\n")
         self.put("GEMINI.md", "---\nglobs: '**/*.py'\n---\nNever run `npm ci`.\n")
         self.put("w/AGENTS.md", "Be brief.\n")
-        for args in ((), ("--agents", "all")):
-            report = self.report(*args)
-            self.assertEqual((report["candidates"], report["excluded_by_scope"]), ([], 1))
+        report = self.report()
+        self.assertEqual((report["candidates"], report["excluded_by_scope"]), ([], 1))
         # The Antigravity page calls these files continuously active. The Qodo page says nothing about a header.
-        for agents, found in (("antigravity", ["strong"]), ("qodo", ["review"]), ("qodo,antigravity", ["strong"])):
+        for agents, found in (("antigravity", ["strong"]), ("qodo", ["review"]), ("qodo,antigravity", ["strong"]),
+                              ("all", ["strong"])):
             report = self.report("--agents", agents)
             self.assertEqual(([c["confidence"] for c in report["candidates"]], report["excluded_by_scope"]), (found, 0))
 
@@ -485,7 +492,7 @@ class ReadingTests(Project):
         self.put(".cursor/rules/a.mdc", "---\nglobs: '**/*.ts'\nalwaysApply: true\n---\nRun `npm ci`.\n")
         self.put("AGENTS.md", "Never run `npm ci`.\n")
         for agents, found in (("cursor", "strong"), ("windsurf", "strong"), ("cursor,windsurf", "strong"),
-                              ("all", "review")):
+                              ("all", "strong")):
             with self.subTest(agents=agents):
                 self.assertEqual([c["confidence"] for c in self.report("--agents", agents)["candidates"]], [found])
         # The second page of the Cursor row says that CLAUDE.md is always applied.
@@ -556,6 +563,15 @@ class ReadingTests(Project):
         self.assertEqual(sorted(documents.links), [".clinerules/a.md", ".kiro/steering", ".windsurf"])
         with clash_agents.reading(("cline",)):
             self.assertEqual(clash_inputs.load_project(project)[0].links, [".clinerules/a.md"])
+        # Someone who names an agent gets no "complete" for a guide of this agent that was not read.
+        self.put("AGENTS.md", root=project)
+        self.put("CLAUDE.md", root=project)
+        for agents, paths in (("cline,claude", [".clinerules/a.md"]), ("kiro,claude", [".kiro/steering"]),
+                              ("codex,claude", []), ("all", [".clinerules/a.md", ".kiro/steering", ".windsurf"])):
+            code, out, _ = self.run_cli(project, "--agents", agents, "--format", "json")
+            report = json.loads(out)
+            self.assertEqual((code, report["status"]), (2, "incomplete") if paths else (0, "complete"))
+            self.assertEqual([entry["path"] for entry in report["skipped"]], paths)
         self.put("AGENTS.md", root=project)
         self.put("CLAUDE.md", root=project)
         report = json.loads(self.run_cli(project, "--format", "json")[1])
@@ -591,6 +607,133 @@ class ReadingTests(Project):
         self.put(".claude/AGENTS.md", "Be kind.\n")  # Not read by the scanner under this name before.
         with clash_agents.reading():
             self.assertEqual(clash_inputs.load_project(self.root)[0].links, [])
+
+    def state(self, agents, *more):
+        """Return the exit code of the gate, the status, and the places that the scan could not read."""
+        code, out, _ = self.run_cli(self.root, *(("--agents", agents) if agents else ()), "--fail-on", "strong",
+                                    "--format", "json", *more)
+        report = json.loads(out)
+        return code, report["status"], [entry["path"] for entry in report["skipped"]]
+
+    def test_a_subfolder_that_the_scan_passes_over_is_never_complete(self):
+        """Each rule folder whose page names subfolders. The strong conflict is in a subfolder that is not read."""
+        rows = {(folder, name, agent.id) for agent in clash_agents.AGENTS for pattern in agent.reads
+                for folder, name, nested, _ in [clash_agents._split(pattern)] if nested}
+        self.assertEqual({agent for _, _, agent in rows},
+                         {"augment", "claude", "copilot", "cursor", "kiro", "roo", "trae"})
+        everything = self.root
+        for number, (folder, name, agent) in enumerate(sorted(rows)):
+            folder, end = folder.replace("*", "code"), name[1:]
+            for part in ("linked", "build", "vendor", "node_modules", ".shared", ".x" + end):
+                with self.subTest(folder=folder, part=part, agent=agent):
+                    self.root = everything / f"{number}-{part}"
+                    self.put("AGENTS.md", "Run `npm ci`.\n")
+                    self.put(folder + "/own" + end, "Be brief.\n")
+                    path = self.root / folder / part
+                    if part == "linked":
+                        self.put("shared/x" + end, "Never run `npm ci`.\n")
+                        try:
+                            os.symlink(os.path.relpath(str(self.root / "shared"), str(path.parent)), str(path),
+                                       target_is_directory=True)
+                        except (OSError, NotImplementedError):
+                            self.skipTest("This account cannot create symbolic links")
+                    else:
+                        self.put(f"{folder}/{part}" + ("" if part.endswith(end) else "/x" + end), "Never run `npm ci`.\n")
+                    for agents in (agent, agent + ",codex", "all"):
+                        self.assertEqual(self.state(agents), (2, "incomplete", [f"{folder}/{part}"]))
+                    # Nothing changes for an agent that does not read this folder, and without named agents.
+                    self.assertEqual(self.state("codex"), (2, "no-comparable-pairs", []))
+                    if folder != ".trae/rules" or part != "linked":
+                        self.assertEqual(self.report()["coverage_notes"], [])
+                    self.assertEqual(self.state(""), (0, "complete", []))
+                    # The same file under a name that the scan reads is a strong conflict.
+                    plain = path.with_name("plain" + (end if part.endswith(end) else ""))
+                    if part == "linked":
+                        path.unlink()
+                        path = self.root / "shared"
+                    path.rename(plain)
+                    self.assertEqual(self.state(agent), (1, "complete", []))
+                    # A folder without a guide is no gap.
+                    plain.rename(self.root / "away")
+                    self.put(folder + "/build/notes.rst")
+                    self.put(folder + "/.git/x" + end)
+                    self.put(folder + "/.DS_Store")
+                    self.assertEqual(self.state(agent), (0, "complete", []))
+        text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8").partition("**Names that are passed over")[2]
+        for name in clash_inputs._IGNORE:
+            self.assertIn(f"`{name}`", text.partition("\n")[0])
+
+    def test_a_flat_rule_folder_has_no_subfolder_to_miss(self):
+        self.put("AGENTS.md", "Run `npm ci`.\n")
+        for name in (".clinerules/build/x.md", ".clinerules/.y/x.md", ".claude/rules/build/x.md", ".trae/rules/a/b/c/build/x.md"):
+            self.put(name, "Never run `npm ci`.\n")
+        for name in (".clinerules/own.md", ".claude/rules/own.md", ".trae/rules/own.md"):
+            self.put(name, "Be brief.\n")
+        # Amp reads the files directly in .claude/rules, and Trae three levels of subfolders.
+        for agents in ("cline", "amp", "trae", "cline,amp,trae"):
+            self.assertEqual(self.state(agents), (0, "complete", []))
+        self.put(".clinerules/.x.md", "Never run `npm ci`.\n")
+        self.assertEqual(self.state("cline"), (2, "incomplete", [".clinerules/.x.md"]))
+        self.assertEqual(self.state("amp,claude"), (2, "incomplete", [".claude/rules/build"]))
+
+    def test_a_folder_named_like_the_guide_of_another_agent_is_entered(self):
+        self.put("AGENTS.md", "Run `npm ci`.\n")
+        self.put("CLAUDE.md/AGENTS.md", "Never run `npm ci`.\n")
+        self.assertEqual(self.report("--agents", "codex")["files"], ["AGENTS.md", "CLAUDE.md/AGENTS.md"])
+        for agents in ("claude", "claude,codex", "all", ""):
+            self.assertEqual(self.state(agents), (2, "incomplete", ["CLAUDE.md"]))
+
+    def test_a_link_is_no_gap_only_if_its_target_stands_in_for_it(self):
+        ts, py = ('---\npaths: "**/*.%s"\n---\n' % end for end in ("ts", "py"))
+        run, never, brief = "Run `npm ci`.\n", "Never run `npm ci`.\n", "Be brief.\n"
+        everything, incomplete = self.root, []
+        for number, (files, link, target, agents, gate) in enumerate((
+            # Kiro does not know the key paths, so it loads both rules of Cline.
+            ({".clinerules/a.md": ts + run, ".clinerules/b.md": py + never, "AGENTS.md": brief},
+             ".kiro/steering", "../.clinerules", ("kiro", "cline,kiro", "all"), 1),
+            ({".claude/rules/a.md": ts + run, "AGENTS.md": never},
+             ".kiro/steering/a.md", "../../.claude/rules/a.md", ("kiro", "claude,kiro", "all"), 1),
+            # The guide of another folder.
+            ({"AGENTS.md": brief, "apps/AGENTS.md": run, "pkg/AGENTS.md": never},
+             "pkg/.goosehints", "../apps/AGENTS.md", ("goose", "codex,goose", "all"), 1),
+            # Zed uses the first file of its list, so .rules takes the place of .cursorrules.
+            ({"AGENTS.md": never, ".cursorrules": brief, ".amazonq/rules/a.md": run},
+             ".rules", "AGENTS.md", ("zed", "amazonq,zed", "all"), 1),
+            # Grok Build loads the rule always, but Claude Code reads the target for some files only.
+            ({".claude/rules/a.md": ts + run, ".claude/CLAUDE.md": never, "AGENTS.md": brief},
+             ".grok/rules/a.md", "../../.claude/rules/a.md", ("claude,grok", "all"), 1),
+            # Warp does not read the override, so nobody has compared it for Warp.
+            ({"AGENTS.override.md": run, "AGENTS.md": brief}, "WARP.md", "AGENTS.override.md", ("warp", "codex,warp"), 0),
+            ({"AGENTS.md": run, "CLAUDE.md": brief}, "QWEN.md", "AGENTS.md", ("qwen", "codex,qwen", "all"), 0),
+            # In these the target stands in. Each agent that reads the link reads the target in the same way.
+            ({"AGENTS.md": run, "CLAUDE.md": never}, "WARP.md", "AGENTS.md", ("all", "claude,codex,warp"), None),
+            ({"AGENTS.md": run, "CLAUDE.md": brief}, "AGENT.md", "AGENTS.md", ("all", "amp", "roo,zed,amp"), None),
+            ({"AGENTS.md": run, "CLAUDE.md": brief}, ".windsurfrules", "AGENTS.md", ("all", "windsurf", "zed,cline,qodo"), None),
+            ({".clinerules/a.md": ts + run, "AGENTS.md": brief}, ".cline/rules", "../.clinerules", ("cline", "all"), None),
+            ({".claude/rules/a.md": ts + run, "AGENTS.md": brief}, ".grok/rules", "../.claude/rules", ("grok",), None),
+        )):
+            self.root = everything / str(number)
+            for name, text in files.items():
+                self.put(name, text)
+            path = self.root / link
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.symlink(target, str(path), target_is_directory=not target.endswith(".md"))
+            except (OSError, NotImplementedError):
+                self.skipTest("This account cannot create symbolic links")
+            for agents in agents:
+                with self.subTest(link=link, target=target, agents=agents):
+                    code, status, skipped = self.state(agents)
+                    self.assertEqual((status, skipped), ("complete", []) if gate is None else ("incomplete", [link]))
+                    self.assertNotEqual(code, 0 if gate else None)
+                    incomplete += [agents] if skipped else []
+            if gate:
+                # A copy in place of the link shows what was hidden.
+                source = path.resolve()
+                path.unlink()
+                (shutil.copytree if source.is_dir() else shutil.copyfile)(str(source), str(path))
+                self.assertEqual(self.state(agents), (1, "complete", []))
+        self.assertGreater(len(incomplete), 10)
 
     def test_ordinary_pages_with_an_agent_name_are_not_guides(self):
         self.put("AGENTS.md", "Never run `npm ci`.\n")
@@ -676,6 +819,19 @@ class ReadingTests(Project):
             self.skipTest("This account cannot create symbolic links")
         self.assertEqual(self.run_cli(self.root)[0], 0)
         self.assert_as_before()
+
+    def test_a_link_in_a_circle_hides_no_other_guide(self):
+        names = [".clinerules/a.md", ".goosehints", ".kiro/steering/a.md", ".roorules", ".rules", "AGENT.md", "replit.md"]
+        for name in ("AGENTS.md", "CLAUDE.md", *names):
+            self.put(name, "Be brief.\n")
+        try:
+            for name in ("WARP.md", "QWEN.md", ".windsurf"):
+                os.symlink(name, str(self.root / name))
+        except (OSError, NotImplementedError):
+            self.skipTest("This account cannot create symbolic links")
+        for args in ((), ("--agents", "all")):
+            report = self.report(*args)
+            self.assertEqual((report["files"], report["status"]), (sorted(["AGENTS.md", "CLAUDE.md", *names]), "complete"))
 
     def test_look_alike_pages_never_count_toward_the_limit(self):
         self.old_guides()
@@ -1002,7 +1158,173 @@ class ScopePropertyTests(Project):
                     args = (folder, "--fail-on", "strong", *args)
                     before = self.run_cli(*args, run=old_main)
                     self.assertEqual(self.run_cli(*args), before, number)
-                    self.assertEqual(self.run_cli(*args, "--agents", "all"), before, number)
+
+
+class SetPropertyTests(Project):
+    """Sets of agents against each of their members, on generated projects where some guides have an order."""
+
+    PROJECTS = 120
+    LEVEL = {"related": 0, "review": 1, "strong": 2}
+    NAMES = ("AGENTS.md", "AGENTS.override.md", "CLAUDE.md", ".claude/CLAUDE.md", "GEMINI.md", ".gemini/GEMINI.md",
+             "AGENT.md", "WARP.md", ".rules", ".clinerules", ".cursorrules", ".roorules", ".roo/rules/a.md",
+             ".idx/airules.md", ".junie/AGENTS.md", ".junie/playbook.md", ".junie/guidelines.md",
+             "apps/AGENTS.md", "apps/AGENTS.override.md", "apps/CLAUDE.md", "apps/AGENT.md", "apps/.kiro/steering/a.md")
+
+    def projects(self, seed):
+        """Write guides that contradict each other. Give the folder, the agents that read one of them, and the others."""
+        rng = random.Random(seed)
+        for _ in range(self.PROJECTS):
+            with tempfile.TemporaryDirectory() as folder:
+                names = rng.sample(self.NAMES, rng.randint(3, 5))
+                names += [name % part for part, name in zip("bc", rng.sample(sorted(RULE_FILES), rng.randint(0, 2)))
+                          if not (name.startswith(".clinerules") and ".clinerules" in names)]
+                for index, name in enumerate(names):
+                    body = ("Run `npm ci`.\n", "Never run `npm ci`.\n")[index % 2]
+                    path = Path(folder) / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    if name in self.NAMES:
+                        path.write_text(rng.choice(("", "", "See @AGENTS.md\n")) + body, encoding="utf-8")
+                    else:
+                        path.write_bytes(Made(rng, name, body).data)
+                agents = sorted({agent for name in names for agent in clash_agents.readers(name)})
+                yield rng, folder, agents, [agent for agent in EVERY if agent not in agents]
+
+    def scan(self, folder, agents):
+        _, out, err = self.run_cli(folder, "--format", "json", *(("--agents", agents) if agents else ()))
+        self.assertEqual(err, "")
+        return json.loads(out)
+
+    def found(self, report):
+        return {(c["rule"], *((e["path"], e["line"]) for e in c["evidence"])): self.LEVEL[c["confidence"]]
+                for c in report["candidates"]}
+
+    def test_a_set_finds_what_each_of_its_agents_finds(self):
+        checked = 0
+        for rng, folder, agents, _ in self.projects(46):
+            alone = {agent: self.found(self.scan(folder, agent)) for agent in agents}
+            sets = [rng.sample(agents, min(size, len(agents))) for size in (2, 3, 5)]
+            for chosen, value in [*((names, ",".join(names)) for names in sets), (agents, "all")]:
+                together = self.found(self.scan(folder, value))
+                for agent in chosen:
+                    for key, level in alone[agent].items():
+                        checked += 1
+                        self.assertGreaterEqual(together.get(key, -1), level, (value, agent, key))
+            # Every agent by name also shows each finding of a scan that names no agent.
+            self.assertLessEqual(set(self.found(self.scan(folder, ""))), set(together))
+        self.assertGreater(checked, 500)
+
+    def test_an_agent_that_reads_no_guide_changes_nothing(self):
+        checked = 0
+        for rng, folder, agents, others in self.projects(47):
+            for size in (1, 2, 3):
+                names = rng.sample(agents, min(size, len(agents)))
+                report = self.scan(folder, ",".join(names))
+                mixed = [*names, rng.choice(names)]
+                rng.shuffle(mixed)
+                self.assertEqual(self.scan(folder, ", ".join(mixed)), report)
+                wider = self.scan(folder, ",".join([rng.choice(others), *names]))
+                for key in ("candidates", "pairs", "excluded_by_scope", "files", "skipped", "status"):
+                    self.assertEqual(wider[key], report[key], (names, key))
+                self.assertEqual(wider["agents"]["guides"], report["agents"]["guides"])
+                checked += len(report["candidates"])
+        self.assertGreater(checked, 100)
+
+    def test_a_finding_names_the_agents_for_which_it_holds(self):
+        """An agent is named for both guides if and only if it gives the same finding alone, at least as strong."""
+        kinds = {"both": 0, "one": 0, "none": 0}
+        for rng, folder, agents, _ in self.projects(48):
+            alone = {agent: self.found(self.scan(folder, agent)) for agent in agents}
+            left = {agent: clash_agents.unused_guides(agent, clash_agents._load(folder, (agent,))[0], Path(folder))
+                    for agent in agents}
+            for value in (",".join(rng.sample(agents, min(3, len(agents)))), "all"):
+                for item in self.scan(folder, value)["candidates"]:
+                    chosen = agents if value == "all" else value.split(",")
+                    paths, level = [e["path"] for e in item["evidence"]], self.LEVEL[item["confidence"]]
+                    key = (item["rule"], *((e["path"], e["line"]) for e in item["evidence"]))
+                    self.assertEqual(sorted(item["agents"]["both"]),
+                                     sorted(a for a in chosen if alone[a].get(key, -1) >= level), (value, key))
+                    first, second = item["agents"]["first"], item["agents"]["second"]
+                    self.assertEqual(bool(first), bool(second))
+                    for names, path in ((first, paths[0]), (second, paths[1])):
+                        for agent in names:
+                            self.assertIn(agent, clash_agents.readers(path))
+                            # A strong finding never rests on a guide that its reader leaves out.
+                            self.assertFalse(level == 2 and path in left[agent], (value, agent, path))
+                    kinds["both" if item["agents"]["both"] else "one" if first else "none"] += 1
+                    self.assertFalse(level == 2 and not item["agents"]["both"] and not first)
+        self.assertGreater(min(kinds["both"], kinds["one"]), 20, kinds)
+
+    # Links, and names that the scan passes over. A scan says complete only if it read enough.
+    LINKED = 70
+    PLACES = ("AGENTS.md", "CLAUDE.md", "AGENT.md", "WARP.md", ".rules", ".goosehints", ".windsurfrules", ".roorules",
+              ".agents/AGENTS.md", ".factory/AGENTS.md", ".junie/AGENTS.md", "apps/AGENTS.md", "apps/.goosehints",
+              "apps/WARP.md")
+
+    def linked_projects(self, seed):
+        """Give a project, the same one with a copy in place of each link, and the first name of each moved guide."""
+        rng = random.Random(seed)
+        for _ in range(self.LINKED):
+            with tempfile.TemporaryDirectory() as folder:
+                root, other, moved = Path(folder).resolve() / "one", Path(folder).resolve() / "two", {}
+                rules = rng.sample(sorted(RULE_FILES), 3)
+                for index, name in enumerate([*rng.sample(self.PLACES, 3), *(name % "a" for name in rules)]):
+                    body = ("Run `npm ci`.\n", "Never run `npm ci`.\n", "Be brief.\n")[index % 3]
+                    self.put(name, body, root=root)
+                    if name not in self.PLACES:
+                        (root / name).write_bytes(Made(rng, name, body).data)
+                files = sorted(path for path in root.rglob("*") if path.is_file())
+                start, end = rng.choice(sorted(RULE_FILES)).split("%s")
+                part = rng.choice(("build/", ".x/", ".", ""))
+                if part:
+                    self.put(start + part + "z" + end, "Never run `npm ci`.\n", root=root)
+                    moved[start + part.replace(".", "q").replace("build", "q") + "z" + end] = start + part + "z" + end
+                start, end = rng.choice(sorted(RULE_FILES)).split("%s")
+                link, target = rng.choice((
+                    (root / rng.choice(self.PLACES), rng.choice(files)), (root / (start + "l" + end), rng.choice(files)),
+                    (root / (start + "linked"), rng.choice(files[-3:]).parent), (root / start, rng.choice(files[-3:]).parent)))
+                if not os.path.lexists(str(link)) and link not in target.parents and target not in link.parents:
+                    link.parent.mkdir(parents=True, exist_ok=True)
+                    os.symlink(os.path.relpath(str(target), str(link.parent)), str(link), target_is_directory=target.is_dir())
+                shutil.copytree(str(root), str(other))
+                for new, old in moved.items():
+                    (other / new).parent.mkdir(exist_ok=True)
+                    (other / old).rename(other / new)
+                yield rng, root, other, moved
+
+    @unittest.skipIf(os.name == "nt", "Needs symbolic links")
+    def test_a_link_or_a_name_that_is_passed_over_hides_nothing(self):
+        seen = {"complete": 0, "incomplete": 0, "found": 0}
+        for rng, root, other, moved in self.linked_projects(49):
+
+            def own(path):
+                """The guide that this one is a copy of, with its first name."""
+                return os.path.relpath(os.path.realpath(str(root / moved.get(path, path))), str(root))
+
+            agents = sorted({agent for path in other.rglob("*") if path.is_file()
+                             for agent in clash_agents.readers(path.relative_to(other).as_posix())})
+            alone = {agent: self.scan(root, agent)["status"] for agent in agents}
+            nobody = rng.choice([agent for agent in EVERY if agent not in agents])
+            for chosen in ([agent] for agent in agents), (rng.sample(agents, min(3, len(agents))) for _ in "ab"), [agents]:
+                for names in chosen:
+                    value = "all" if names is agents else ",".join(names)
+                    report = self.scan(root, value)
+                    if value != "all":
+                        wider = self.scan(root, value + "," + nobody)
+                        self.assertEqual([wider[key] for key in ("status", "skipped", "candidates")],
+                                         [report[key] for key in ("status", "skipped", "candidates")])
+                    if "incomplete" in [alone[agent] for agent in names]:
+                        self.assertEqual(report["status"], "incomplete", (value, alone))
+                    if report["status"] == "incomplete":
+                        seen["incomplete"] += 1
+                        continue
+                    seen["complete"] += report["status"] == "complete"
+                    found = {(c["rule"], *sorted((e["path"], e["line"]) for e in c["evidence"])): self.LEVEL[c["confidence"]]
+                             for c in report["candidates"]}
+                    for c in self.scan(other, value)["candidates"]:
+                        key = (c["rule"], *sorted((own(e["path"]), e["line"]) for e in c["evidence"]))
+                        seen["found"] += 1
+                        self.assertGreaterEqual(found.get(key, -1), self.LEVEL[c["confidence"]], (value, key))
+        self.assertGreater(min(seen.values()), 60, seen)
 
 
 class HeaderTests(Project):
@@ -1103,9 +1425,12 @@ class HeaderTests(Project):
                 self.assertNotIn("paths", note["message"] + note["check"])
                 for title in {agent.title for agent in clash_agents.AGENTS if agent.id not in agents.split(",")}:
                     self.assertNotIn("page of " + title, note["message"])
-        for agents in ("all", "codex"):
+        for agents, count in (("all", 1), ("codex", 0)):
             _, report, _ = self.two(".claude/rules/%s.md", header, "paths: 'x'", agents)
-            self.assertFalse([n for n in report["coverage_notes"] if n["kind"].startswith("agent-header-")])
+            notes = [n for n in report["coverage_notes"] if n["kind"].startswith("agent-header-")]
+            self.assertEqual(len(notes), count)
+            for word in ("By the page of Claude Code", "The page of Amp does not say", "By the page of Grok Build"):
+                self.assertEqual(word in "".join(n["message"] for n in notes), count == 1)
 
     def test_the_guide_has_each_folder_and_each_page_sentence(self):
         text = (ROOT / "docs/agent-files.md").read_text(encoding="utf-8")
@@ -1205,7 +1530,7 @@ class PairTests(Project):
             self.assertEqual(self.gate(".roo/rules-code/a.md", second), (1, ["strong"], 0))
 
     def test_one_agent_that_loads_one_of_two_guides(self):
-        """Each pair is from the page of the agent. With several agents another one can read both."""
+        """Each pair is from the page of the agent. An agent that reads neither guide changes nothing."""
         for agent, first, second in (
             ("codex", "AGENTS.override.md", "AGENTS.md"), ("codex", "apps/AGENTS.override.md", "apps/AGENTS.md"),
             ("warp", "WARP.md", "AGENTS.md"), ("opencode", "AGENTS.md", "CLAUDE.md"),
@@ -1230,7 +1555,45 @@ class PairTests(Project):
             with self.subTest(agent=agent, first=first, second=second):
                 self.assertEqual(self.gate(first, second, "--agents", agent), (0, ["review"], 0))
                 self.assertEqual(self.gate(first, second), (1, ["strong"], 0))
-                self.assertEqual(self.gate(first, second, "--agents", agent + ",qwen"), (1, ["strong"], 0))
+                self.assertEqual(self.gate(first, second, "--agents", agent + ",qwen"), (0, ["review"], 0))
+
+    def test_a_third_agent_never_makes_a_left_out_guide_count(self):
+        """Codex reads the override instead of AGENTS.md. Continue reads neither, Cursor reads only AGENTS.md."""
+        first, second = "AGENTS.override.md", "AGENTS.md"
+        for agents, found in (("codex", "review"), ("codex,continue", "review"), ("continue,codex", "review"),
+                              ("codex,codex,continue", "review"), ("codex,cursor", "strong"), ("all", "strong")):
+            with self.subTest(agents=agents):
+                self.assertEqual(self.gate(first, second, "--agents", agents)[1:], ([found], 0))
+        # Two agents that both read both guides and both leave the same one out.
+        self.assertEqual(self.gate("AGENTS.md", "CLAUDE.md", "--agents", "opencode,augment"), (0, ["review"], 0))
+        # Claude Code leaves AGENTS.md out, but Codex loads it. The two agents get two different orders.
+        self.assertEqual(self.gate("CLAUDE.md", "AGENTS.md", "--agents", "claude,codex"), (1, ["strong"], 0))
+
+    def test_every_output_says_for_which_agents_a_finding_holds(self):
+        self.put("AGENTS.override.md", "Run `npm ci`.\n")
+        self.put("AGENTS.md", "Never run `npm ci`.\n")
+        for agents, sentence in (
+            ("codex,continue", "May load both guides: OpenAI Codex."),
+            ("codex,cursor", "Loads the first guide: Cursor. Loads the second guide: OpenAI Codex."),
+            ("all", "agents. Loads the second guide: OpenAI Codex."),
+        ):
+            with self.subTest(agents=agents):
+                page = self.root / (agents + ".html")
+                _, out, _ = self.run_cli(self.root, "--agents", agents, "--html", page)
+                self.assertEqual(out.count(sentence), 1)
+                self.assertIn(sentence, page.read_text(encoding="utf-8"))
+                item, = self.report("--agents", agents)["candidates"]
+                self.assertNotIn(sentence, item["check"])
+                self.assertEqual(set(item["agents"]), {"both", "first", "second"})
+        self.assertEqual(self.report("--agents", "codex,cursor")["candidates"][0]["agents"],
+                         {"both": [], "first": ["cursor"], "second": ["codex"]})
+        # Without --agents no page of an agent was used, so nothing is said.
+        self.assertNotIn("agents", self.report()["candidates"][0])
+        self.assertNotIn("both guides:", self.run_cli(self.root)[1])
+        # A guide that no agent reads in its place still counts with every agent.
+        (self.root / "AGENTS.override.md").unlink()
+        self.put(".gemini/GEMINI.md", "Run `npm ci`.\n")
+        self.assertIn("No agent in the table is known to load both guides.", self.run_cli(self.root, "--agents", "all")[1])
 
     def test_two_guides_that_one_agent_loads_together_stay_strong(self):
         for agent, first, second in (
@@ -1306,7 +1669,7 @@ class PairTests(Project):
                 with self.subTest(text=text, agent=agent):
                     project = {**files, first: text + "\n" + run, second: never}
                     self.assertEqual(self.three(project, agent), (0, ["review"]))
-                    self.assertEqual(self.three(project, agent + ",qwen"), (1, ["strong"]))
+                    self.assertEqual(self.three(project, agent + ",qwen"), (0, ["review"]))
         for name, text in {**files, "CLAUDE.md": "See @README.md and @Injectable()\n" + run, "AGENTS.md": never}.items():
             self.put(name, text)
         code, out, _ = self.run_cli(self.root, "--agents", "claude", "--format", "json")
@@ -1369,10 +1732,10 @@ class PairTests(Project):
         b = (".claude/rules/b.md", '---\npaths: "**/*.py"\n---\n')
         self.assertEqual(scan(a, b, "grok"), (1, ["strong"], 0))
         self.assertEqual(scan(a, ("AGENTS.md", ""), "grok"), (1, ["strong"], 0))
-        for agent in ("claude", "all"):
-            self.assertEqual(scan(a, b, agent), (2, [], 1))
+        self.assertEqual(scan(a, b, "claude"), (2, [], 1))
         # A list is never quieter than one of its agents.
-        self.assertEqual(scan(a, b, "claude,grok"), (1, ["strong"], 0))
+        for agents in ("claude,grok", "all"):
+            self.assertEqual(scan(a, b, agents), (1, ["strong"], 0))
         on, off = "alwaysApply: true\n---\n", "alwaysApply: false\n---\n"
         c, d = "---\nglobs: '**/*.ts'\n", "---\nglobs: '**/*.py'\n"
         self.assertEqual(scan((".cursor/rules/a.mdc", c + on), (".cursor/rules/b.mdc", d + on), "grok"),
@@ -1385,7 +1748,8 @@ class PairTests(Project):
         self.assertEqual(self.gate("CLAUDE.md", "GEMINI.md", "--agents", "openhands"), (0, ["review"], 0))
         for name in ("CLAUDE.md", "GEMINI.md"):
             self.assertEqual(self.gate(name, "AGENTS.md", "--agents", "openhands"), (1, ["strong"], 0))
-        for agents in ("openhands,codex", "copilot", "all"):
+        self.assertEqual(self.gate("CLAUDE.md", "GEMINI.md", "--agents", "openhands,codex"), (0, ["review"], 0))
+        for agents in ("copilot", "openhands,copilot", "all"):
             self.assertEqual(self.gate("CLAUDE.md", "GEMINI.md", "--agents", agents), (1, ["strong"], 0))
 
     def test_guide_lists_the_agents_whose_order_is_known(self):
@@ -1560,7 +1924,11 @@ class OptionTests(Project):
         self.assertEqual(self.report("--agents", "cline")["files"], [".clinerules/a.md", "AGENTS.md"])
         self.assertEqual(self.report("--agents", "Claude-Code, kiro")["files"],
                          [".kiro/steering/a.md", "AGENTS.md", "CLAUDE.md"])
-        self.assertEqual(self.report("--agents", "all"), self.report())
+        named, unnamed = self.report("--agents", "all"), self.report()
+        for key in ("files", "pairs", "status", "skipped"):
+            self.assertEqual(named[key], unnamed[key])
+        self.assertEqual((named["agents"]["selected"], unnamed["agents"]["selected"]), (list(EVERY), None))
+        self.assertEqual(named["agents"]["guides"], unnamed["agents"]["guides"])
         self.assertEqual(self.report("--agents", "kiro", "--root-only")["files"], ["AGENTS.md"])
 
     def test_changed_since_notices_new_files(self):
@@ -1680,6 +2048,37 @@ class OptionTests(Project):
                 code, out, err = self.run_cli(*args)
                 self.assertEqual((code, out), (2, ""))
                 self.assertIn("error:", err)
+
+    def test_an_option_given_twice_is_refused(self):
+        for option, first, second in (("--agents", "cline", "codex"), ("--sarif", "a.sarif", "b.sarif"),
+                                      ("--gitlab", "a.json", "b.json"), ("--path-prefix", "a", "b")):
+            for args in ((option, first, option, second), (f"{option}={first}", option, second),
+                         (option, first, f"{option}={first}")):
+                with self.subTest(args=args), patch.object(review, "main", side_effect=AssertionError):
+                    code, out, err = self.run_cli(self.root, *args)
+                    self.assertEqual((code, out, len(err.splitlines())), (2, "", 1))
+                    self.assertIn(f"Give {option} only once.", err)
+
+    def test_a_call_that_scans_nothing_refuses_a_file(self):
+        self.put("AGENTS.md")
+        self.put("CLAUDE.md")
+        files = {"--sarif": self.root / "new.sarif", "--gitlab": self.root / "new.json", "--html": self.root / "new.html"}
+        for option, path in files.items():
+            for other in (("--list-agents",), ("--list-agents", "--format", "json"), ("--help",), ("-h",), ("-hh",),
+                          ("-hx",), ("--he",), ("--version",), ("--ver",)):
+                for args in ((*other, option, path), (option, path, *other), (f"{option}={path}", *other, self.root)):
+                    with self.subTest(option=option, other=other):
+                        code, out, err = self.run_cli(*args)
+                        self.assertEqual((code, out, len(err.splitlines())), (2, "", 1))
+                        self.assertNotIn(str(self.root), err)
+                        self.assertFalse(path.exists())
+            # What follows two dashes is no option, as for the main command.
+            for args in ((self.root, "--", "--help", option, path), (self.root, option, path, "--", "--help"),
+                         (self.root, "--", "--help")):
+                self.assertEqual(self.run_cli(*args)[:2], (2, ""))
+                self.assertFalse(path.exists())
+        for more in (("--agents", "cline"), ("--counts-only",), ("--path-prefix", "a"), ("--sarif-include-text",)):
+            self.assertEqual(self.run_cli("--list-agents", *more)[:2], (2, ""))
 
     def test_an_unknown_agent_is_named(self):
         for value, word in (("claude,copilot,gemini-cli,windsurf,foo", "'foo'"), ("claude_code", "'claude_code'"),

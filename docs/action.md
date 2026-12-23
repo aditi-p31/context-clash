@@ -69,7 +69,7 @@ Keep the action and the project checkout separate. Avoid `uses: ./`, which would
 This source preview has two more inputs. Both are empty by default, and the v0.4.0 tag does not have them. They were tested as local runs of the Action's script and not on GitHub.
 
 - `agents` reads the guides of more coding agents. Use `all`, or a list such as `cline,codex`. If it is empty, the Action reads the same files as before. See [which agent reads which guide](agent-files.md). More guides can bring new findings, so a `fail-on` setting can stop a job that passed before.
-- `sarif-file` creates a file for code scanning. See [the code scanning guide](sarif.md).
+- `sarif-file` creates a file for code scanning. If the scan is incomplete, no file is written and the step fails with exit code 2, also with `fail-on: never`. See [the code scanning guide](sarif.md).
 
 To get the same findings locally, run the command with the same list from a Context Clash checkout. `context_clash_review.py` does not read the added files.
 
