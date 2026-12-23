@@ -1,6 +1,8 @@
 name: Test snapshot comparisons
 
 on:
+  push:
+    branches: ['release/**']
   pull_request:
     paths:
       - "*.py"
