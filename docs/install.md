@@ -14,22 +14,24 @@ uv tool install 'git+https://github.com/aditi-p31/context-clash.git@v0.4.0'
 pipx install 'git+https://github.com/aditi-p31/context-clash.git@v0.4.0'
 ```
 
-Installation fetches the source and build tools. The default rules run offline with the Python standard library. For a single file you can transfer to an offline computer, use the [standalone checker](reference.md#review-a-repository).
+After that it works offline.
+
+No internet on the computer, or you want the newest checks? Use the [single file](../README.md#try-it-on-your-project). It also finds everyday wording such as "Use pnpm.", which `v0.4.0` does not.
 
 ## Review a project
 
 ```sh
 context-clash --version
-context-clash /path/to/project
+context-clash .
 ```
 
-Expect `Context Clash 0.4.0` on the first line. The second command compares guides with overlapping scope and checks local package scripts when available. For a sample, run `context-clash examples/change-review` from a Context Clash checkout. Expect five comparisons and two candidates.
+The first line prints `Context Clash 0.4.0`. The second checks the project folder you are in.
 
-**Use a private terminal.** The CLI can print full lines from Git-ignored or untracked guides. HTML reports can include entire guides. Keep them out of public logs. See [what the checker reads](reference.md#what-the-checker-reads) and [how to interpret the findings](reference.md#interpret-the-findings).
+The output and the HTML report quote your guides, so keep them out of public logs. Next: [what the findings mean](reference.md#interpret-the-findings).
 
 ## Optional pre-commit hook
 
-Add this entry to the project's `.pre-commit-config.yaml`. If the file already has a `repos` list, append the entry under it. The hook has its own environment and works without a separate CLI installation.
+Add this to `.pre-commit-config.yaml` in your project. If the file already has a `repos` list, add the entry under it.
 
 ```yaml
 repos:
@@ -39,17 +41,19 @@ repos:
       - id: context-clash
 ```
 
-With pre-commit installed, run these commands in the project root.
+Then run:
 
 ```sh
 pre-commit install --install-hooks
 pre-commit run context-clash --all-files
 ```
 
-A matching guide or `package.json` triggers one project scan. This lets the hook compare an edit with unchanged guides and notice when a package script changes. It reads the working tree visible to the hook, including recognized untracked and ignored guides. If no path matches, pre-commit skips the hook.
+The hook runs when a guide or a `package.json` changes, and checks the whole project once.
 
-The hook shows only status and counts. Anyone with access to the logs can see those counts. Coverage notes count generated sections and possible guide-loading issues separately from conflict candidates and scan limitations. All three are advisory, as is a lack of comparable pairs. An installation or execution error can stop the commit. For source lines and skipped files, run `context-clash .` privately. A quiet review can still miss conflicts.
+It prints only counts, and a conflict does not stop your commit. To see the lines, run `context-clash .` or the [single file](../README.md#try-it-on-your-project).
+
+Details: [what the hook reads and counts](reference.md#pre-commit-hook-details).
 
 ## Remove the CLI
 
-Run `uv tool uninstall context-clash` or `pipx uninstall context-clash` with the installer you chose. To stop the hook, remove its entry from `.pre-commit-config.yaml`.
+Run `uv tool uninstall context-clash` or `pipx uninstall context-clash`. To stop the hook, remove its entry from `.pre-commit-config.yaml`.
