@@ -39,6 +39,29 @@ class SemanticTests(unittest.TestCase):
         self.model = Scores()
         self.reviewer = sem.SemanticReviewer(self.model)
 
+    def test_related_variable_names_are_not_the_same_setting(self):
+        for other in ("TEST_API_URL", "API_URL_TEST", "LOG_LEVEL"):
+            a, b = "Never set API_URL.", "Always set %s." % other
+            self.assertTrue(sem._separate_tasks(a, b))
+            self.assertTrue(sem._separate_tasks(b, a))
+            sources = {"AGENTS.md": "Never set `API_URL`.", "CLAUDE.md": b}
+            result = cli.scan_documents(sources, [], semantic=self.reviewer)
+            self.assertEqual(result["candidates"], [])
+            for changed in sources:
+                edited = cli.review_edits(sources, [], "base", {changed: {1}}, self.reviewer)
+                self.assertEqual(edited["status"], "complete")
+                self.assertEqual(edited["candidates"], [])
+        self.assertEqual(self.reviewer.shortlisted, 0)
+
+    def test_keep_same_name_and_complex_instructions_for_review(self):
+        for other in ("API_URL", "API_URL=other", "TEST_API_URL instead of API_URL",
+                      "TEST_API_URL in CI", "TEST_API_URL and API_URL", "the API_URL",
+                      "TEST_API_URL=API_URL", "test_api_url", "URL", "TEST_API_URL if needed"):
+            self.assertFalse(sem._separate_tasks("Never set API_URL.", "Always set %s." % other), other)
+        docs = {"AGENTS.md": "Never set API_URL.", "CLAUDE.md": "Always set API_URL."}
+        self.assertTrue(cli.scan_documents(docs, [], semantic=self.reviewer)["candidates"])
+        self.assertTrue(cli.review_edits(docs, [], "base", {"AGENTS.md": {1}}, self.reviewer)["candidates"])
+
     def test_two_real_lines_and_no_duplicate(self):
         a = "# Storage\n<!-- omitted -->\n- " + LEFT
         b = "# Retention\n" + RIGHT
@@ -124,6 +147,44 @@ class SemanticTests(unittest.TestCase):
             self.assertNotIn(tmp, page)
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(cli.main(args + ["--fail-on", "any"]), 1)
+
+    def test_shortlist_counts_are_per_scan_without_changing_the_gate(self):
+        for limit in (0, 1, 0):
+            with patch.object(sem, "SHORTLIST", limit):
+                result = cli.scan_documents(PAIR, [], semantic=self.reviewer)
+            self.assertEqual(result["semantic"].get("passage_pairs_outside_shortlist", 0), 1 - limit)
+            self.assertEqual(result["semantic"]["passage_pairs_scored"], limit)
+            self.assertEqual(len(result["candidates"]), limit)
+            self.assertEqual(result["status"], "complete")
+            self.assertFalse(result["skipped"])
+            self.assertEqual("Semantic shortlist" in cli.context_for(result), not limit)
+
+    def test_anchored_shortlist_is_separate_from_regular_scoring(self):
+        self.model.neighbors = lambda u, v, f: [(0, 0, 0.49)]
+        docs = {"AGENTS.md": "Retain previous certificates during a rotation.",
+                "CLAUDE.md": "Erase previous certificates during a rotation."}
+        with patch.object(sem, "ANCHORED_LIMIT", 0):
+            result = cli.scan_documents(docs, [], semantic=self.reviewer)
+        self.assertEqual(result["semantic"].get("passage_pairs_outside_shortlist"), 1)
+        self.assertEqual(result["semantic"]["passage_pairs_scored"], 0)
+        plain = cli.scan_documents(docs, [])
+        self.assertNotIn("semantic", plain)
+        self.assertNotIn("Semantic shortlist", cli.context_for(plain))
+
+    def test_limit_note_is_visible_without_a_finding(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cli, "semantic_reviewer", return_value=self.reviewer):
+            root = Path(tmp)
+            for name, text in PAIR.items():
+                (root / name).write_text(text, encoding="utf-8")
+            html = root / "sample.html"
+            args = [tmp, "--semantic", "models", "--fail-on", "any", "--html", str(html)]
+            with patch.object(sem, "SHORTLIST", 0), redirect_stdout(io.StringIO()) as stream:
+                self.assertEqual(cli.main(args), 0)
+            for rendered in (stream.getvalue(), html.read_text(encoding="utf-8")):
+                self.assertIn("Semantic shortlist", rendered)
+                self.assertIn("1 eligible passage pair exceeded the whole-guide limit", rendered)
+                self.assertNotIn(tmp, rendered)
+            self.assertNotIn(LEFT, stream.getvalue())
 
     def test_budget_visible_and_does_not_drop_rules(self):
         docs = {**PAIR, "GEMINI.md": "Use Node 20."}

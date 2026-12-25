@@ -52,6 +52,25 @@ class CliTests(unittest.TestCase):
             self.assertEqual(result.stdout, "")
             self.assertFalse((self.root / "report.html").exists())
 
+    def test_repeated_pair_cannot_hide_a_conflict(self):
+        a = self.put("first guide.md", ALLOW)
+        b = self.put("conflict.md", DENY)
+        c = self.put("compatible.md", ALLOW)
+        self.report("--pair", a, b, "--fail-on", "any", expected=1)
+        self.report("--pair", a, c, "--fail-on", "any")
+        for left, right in ((b, c), (c, b), (b, b)):
+            result = self.cli("--pair", a, left, "--fail-on", "any", "--pair", a, right,
+                              "--html", "report.html", expected=2)
+            self.assertIn("Give --pair only once.", result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertFalse((self.root / "report.html").exists())
+
+    def test_repeated_review_scope_fails_before_reading_guides(self):
+        for name in ("--focus", "--changed-since", "--related-since", "--review-since"):
+            result = self.cli(name, "first", name + "=second", expected=2)
+            self.assertIn("Give " + name + " only once.", result.stderr)
+            self.assertEqual(result.stdout, "")
+
     def test_pair_and_strong_gate(self):
         left = self.put("personal notes/release guide.txt", ALLOW)
         right = self.put("draft/rules.md", DENY)

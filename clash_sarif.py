@@ -91,6 +91,7 @@ OTHER = ("Two guides may disagree", "Read both lines and check their scope.")
 NOTES = {
     "nextjs-generated": "Next.js can rewrite this block. Keep project rules outside its markers.",
     "nextjs-marker": "Inspect the Next.js opening and closing markers before editing this section.",
+    "claude-repeated-block": "The same marked block occurs in a guide and its import. Check which file should own it.",
     "claude-no-import": "No import of AGENTS.md was found. Check shared rules with /memory in Claude Code.",
     "claude-import-unresolved": "An import could not be traced. Check /memory in Claude Code.",
     "codex-no-auto-load": "Codex does not load CLAUDE.md by default. Check whether shared rules belong in AGENTS.md.",

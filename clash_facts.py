@@ -92,7 +92,7 @@ RUNTIMES = {
 VERSION = re.compile(
     r"(?i)(?<![\w.-])(node(?:\.?js)?|jdk|java|python|golang|go|rust|ruby|php|dotnet|\.net|deno|kotlin)"
     r"(?![\w-])(?:\s+(?:sdk|runtime|version|minimum|minimum version|version required))?"
-    r"\s*(?:[:=]\s*)?(?:(>=|≥|at least|minimum|exactly|==)\s*)?v?"
+    r"\s*(?:[:=]\s*)?(?:(>=|≥|at least|minimum|exactly|==|<)\s*)?v?"
     r"(\d{1,3}(?:\.\d{1,4}){0,2})(?:\.[x*])?(\+)?(?![\w+-]|\.\d)")
 REQUIRED = re.compile(r"(?i)\b(?:use|require[sd]?|mandatory|pin(?:ned)?|must|prerequisite|only|install)\b")
 LOWER = re.compile(r"(?i)\b(?:minimum|min|at least|or newer|or higher|or later|and above)\b")
@@ -120,7 +120,18 @@ def versions(p, plain):
                 r"(?i)\b(?:language level|target|sourceCompatibility|bytecode|source level|release flag)\b", context):
             continue
         number = m[3].split(".")
-        if m[2] in {">=", "≥"} or m[4] or LOWER.search(context):
+        if m[2] == "<":
+            # Only a standalone positive directive. A condition ("if you use
+            # Python <3.12 ...") or one half of a range is not a project pin.
+            before = plain[:m.start()].strip().lower()
+            after = plain[m.end():].strip().lower().rstrip(".")
+            if m[4] or re.search(r"(?i)\bminimum\b|\.[x*]$", m[0]):
+                continue
+            if not ((before in {"use", "require", "requires", "install", "must use"} and not after)
+                    or (not before and after in {"required", "is required"})):
+                continue
+            kind = "<"
+        elif m[2] in {">=", "≥"} or m[4] or LOWER.search(context):
             kind = ">="
         elif (m[2] or REQUIRED.search(context) or re.search(r"(?i)requirements|prerequisites", p.section)
               or re.search(r"(?i)\b(?:virtualenv|venv|runs? on|set up|uses?|build with|"

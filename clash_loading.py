@@ -1,11 +1,14 @@
-"""Static guide-loading hints. Only inspect documents already selected by the scanner."""
+"""Static guide-loading hints and an explicit project-guide budget check."""
 
 import posixpath
 import re
+import stat
 from collections import deque
 from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path, PureWindowsPath
 
+from clash_inputs import MAX_FILES, MAX_TOTAL_BYTES, _check_links, _project_root, _read
 from clash_markdown import FENCE, front_matter
 
 # Claude Code expands relative @file imports up to four hops from a guide.
@@ -50,7 +53,10 @@ def _mask(raw, delimiter):
     return "".join(parts), delimiter
 
 
-def _prose(text):
+_BOUNDARY = re.compile(r" {0,3}<!--[ \t]*([a-zA-Z0-9_.:-]{1,64})(:|[ \t]+)(start|end)[ \t]*-->[ \t]*")
+
+
+def _prose(text, *, boundaries=None):
     """Mask examples for imports. Keep visible lines verbatim for copy checks."""
     fence = delimiter = None
     lines = text.splitlines()
@@ -73,10 +79,67 @@ def _prose(text):
                 continue
         elif delimiter != "-->" and not raw.strip():
             delimiter = None
+        if boundaries is not None and not delimiter:
+            marker = _BOUNDARY.fullmatch(raw)
+            if marker and all(marker[1].split(":")):
+                # Accept "team:rule start" without treating ordinary comments like
+                # "example start" as generator markers.
+                spaced = marker[2] != ":"
+                if not spaced or ":" in marker[1]:
+                    boundaries.append((i, marker[1], spaced, marker[3]))
         prior = delimiter
         line, delimiter = _mask(raw, delimiter)
         if line.strip():
             yield line, "\0" if prior or delimiter else raw
+
+
+def _has_guide_text(lines):
+    """An empty generator slot may contain only placeholder comments."""
+    delimiter = None
+    for raw in lines:
+        visible, delimiter = _mask(raw, delimiter)
+        if visible.strip():
+            return True
+    return False
+
+
+def _marked_blocks(text):
+    """Exact sections delimited by paired standalone HTML comments."""
+    if "<!--" not in text or "start" not in text or "end" not in text:
+        return {}
+    markers = []
+    for _ in _prose(text, boundaries=markers):
+        pass
+    lines, blocks, seen = text.splitlines(), {}, set()
+    opened = None
+    for i, tag, spaced, which in markers:
+        # Ambiguous ownership or a broken pair is not evidence of a shared block.
+        if which == "start":
+            if opened is not None or tag in seen:
+                return {}
+            seen.add(tag)
+            opened = (i, tag, spaced)
+        elif opened is None or opened[1:] != (tag, spaced):
+            return {}
+        else:
+            start = opened[0]
+            if _has_guide_text(lines[start + 1:i]):
+                blocks[tag] = (start + 1, i + 1, lines[start:i + 1])
+            opened = None
+    return {} if opened is not None else blocks
+
+
+def _repeated_block(source, target, sections):
+    """One content-free advisory per import, even for many matching blocks."""
+    originals = sections(target)
+    if originals:
+        for name, (start, end, block) in sections(source).items():
+            if name in originals and originals[name][2] == block:
+                line = originals[name][0]
+                return {"kind": "claude-repeated-block", "path": source, "line": start,
+                        "end_line": end, "target": target,
+                        "message": f"This marked block also appears in the imported AGENTS.md at line {line}.",
+                        "check": "Check which guide should own these rules and whether a generator writes both copies."}
 
 
 def _visible_copy(body, other):
@@ -148,6 +211,10 @@ def loading_notes(documents, *, changes=None, generated=(), resolved=None):
     def read(path):
         return _guide(path, documents, changed)
 
+    @lru_cache(maxsize=None)
+    def sections(path):
+        return _marked_blocks(documents[path])
+
     notes = []
     managed = {n["path"] for n in generated if n["kind"] == "nextjs-generated"}
     for agents in sorted(documents):
@@ -170,6 +237,10 @@ def loading_notes(documents, *, changes=None, generated=(), resolved=None):
             affected.append(claude)
             if resolved is not None and agents in visited:
                 resolved.append({"path": claude, "target": agents, "wrapper": not (extra or partial)})
+            if agents in visited and not identical:
+                duplicate = _repeated_block(claude, agents, sections)
+                if duplicate:
+                    notes.append(duplicate)
             if not identical and (extra or partial):
                 if not (partial or read(claude).imports) and _visible_copy(documents[claude], documents[agents]):
                     continue
@@ -197,3 +268,78 @@ def loading_notes(documents, *, changes=None, generated=(), resolved=None):
                           "message": "Codex skips CLAUDE.md during default guide discovery.",
                           "check": check})
     return notes
+
+
+# Optional single-directory estimate, separate from the conflict scan.
+# https://github.com/openai/codex/blob/f8cc658d4616a071489aa0d2d67a04b57cb20412/codex-rs/core/src/agents_md.rs#L151-L211
+def _codex_directories(root, directory):
+    relative = Path(directory)
+    if (not directory or not directory.isprintable() or relative.anchor or PureWindowsPath(directory).anchor
+            or ".." in relative.parts or ".." in PureWindowsPath(directory).parts or ":" in directory):
+        raise ValueError("choose a directory relative to the project root, without '..'")
+    current = _project_root(root)
+    _project_root(current / relative)
+    yield current
+    for part in relative.parts:
+        current = current / part
+        try:
+            (current / ".git").lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            raise ValueError("nested .git marker detected. Start at the nearest project root.")
+        yield current
+
+
+def _codex_guide(directory):
+    # Selection precedes reading. An empty override also shadows the regular guide.
+    for filename in ("AGENTS.override.md", "AGENTS.md"):
+        path = directory / filename
+        _check_links(path)
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(mode):
+            return path
+
+
+def codex_budget(root, directory, limit):
+    """One trusted local environment. The source file sizes include a UTF-8 BOM and CRLF."""
+    if limit <= 0:
+        raise ValueError("give a positive byte limit. Zero disables project instructions in Codex.")
+    total = required = 0
+    remaining = limit
+    files = []
+    for folder in _codex_directories(root, directory):
+        path = _codex_guide(folder)
+        if path is None:
+            continue
+        if len(files) >= MAX_FILES:
+            raise ValueError("too many project guides")
+        text, size = _read(path)
+        total += size
+        if total > MAX_TOTAL_BYTES:
+            raise ValueError("combined guide size exceeds the 8 MiB scan limit")
+        # _read strips a leading UTF-8 signature for regular conflict scans.
+        raw = text.encode("utf-8")
+        if len(raw) < size:
+            raw = b"\xef\xbb\xbf" + raw
+        nonblank = bool(raw.decode("utf-8").strip())
+        needed = size if nonblank else 0
+        required += needed
+        prefix = raw[:min(remaining, needed)]
+        # The loader truncates before testing for blank text. A blank prefix is discarded.
+        consumed = len(prefix) if prefix.decode("utf-8", "replace").strip() else 0
+        remaining -= consumed
+        omitted = needed - consumed
+        files.append({"path": path.relative_to(root).as_posix(), "bytes": size,
+                      "status": "blank" if not nonblank else "omitted" if not consumed else
+                                "partial" if omitted else "full",
+                      "counted_bytes": consumed, "omitted_bytes": omitted,
+                      "first_omitted_line": raw[:consumed].count(b"\n") + 1 if omitted else None,
+                      "split_utf8": bool(omitted and consumed and raw[consumed] & 0xc0 == 0x80)})
+    return {"mode": "codex-budget", "directory": Path(directory).as_posix(),
+            "status": "no-guides" if not files else "overflow" if required > limit else "fits",
+            "limit_bytes": limit, "required_bytes": required, "over_bytes": max(0, required - limit),
+            "remaining_bytes": remaining, "files": files}

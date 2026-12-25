@@ -158,10 +158,16 @@ def overlap(a, b, locations):
 
 
 def _compatible_versions(a, b):
-    x = tuple(int(v) for v in a.lstrip(">=").split("."))
-    y = tuple(int(v) for v in b.lstrip(">=").split("."))
+    x = tuple(int(v) for v in a.lstrip(">=<").split("."))
+    y = tuple(int(v) for v in b.lstrip(">=<").split("."))
     def pad(version):
         return version + (0,) * (3 - len(version))
+    # Pins denote prefixes. Use the first version in that prefix when
+    # testing whether any patch release is below a strict upper bound.
+    if a.startswith("<") or b.startswith("<"):
+        if a.startswith("<") and b.startswith("<"):
+            return True
+        return pad(y) < pad(x) if a.startswith("<") else pad(x) < pad(y)
     if a.startswith(">=") and b.startswith(">="):
         return pad(x) == pad(y)
     if a.startswith(">="):

@@ -13,6 +13,8 @@ from pathlib import Path
 import clash_agents
 import clash_files
 import clash_sarif
+from clash_inputs import _reason
+from clash_loading import codex_budget
 import context_clash_review as review
 import review_packet
 
@@ -23,13 +25,7 @@ def running():
     return bool(_active)
 
 
-class Once(argparse.Action):
-    """Refuse an option that is given twice. The first value would be lost without a word."""
-
-    def __call__(self, parser, namespace, values, option=None):
-        if getattr(namespace, self.dest) is not None:
-            parser.error(f"Give {option} only once.")
-        setattr(namespace, self.dest, values)
+Once = review.Once
 
 
 def _parser():
@@ -37,6 +33,11 @@ def _parser():
     group = parser.add_argument_group("agents, code scanning and CI")
     group.add_argument("--list-agents", action="store_true",
                        help="print the agents, their guides, the pages and the date, then exit")
+    group.add_argument("--codex-budget", metavar="DIR", action=Once,
+                       help="estimate project guide bytes from the repository root to DIR, a relative path. "
+                            "Use --fail-on any to exit 1 on overflow.")
+    group.add_argument("--project-doc-max-bytes", metavar="N", type=int, action=Once,
+                       help="limit for --codex-budget only (default: 32768)")
     group.add_argument("--agents", metavar="LIST", action=Once,
                        help="review the guides read by selected agents, such as claude,cline. "
                             "By default the CLI checks every supported guide. Use all to name every agent. "
@@ -172,8 +173,11 @@ def _missing_files(selected, rest):
     parser = argparse.ArgumentParser(prog="context-clash --missing-files", allow_abbrev=False)
     parser.add_argument("repository", nargs="?", type=Path, default=Path("."))
     parser.add_argument("--format", choices=("text", "json"), default="text")
-    parser.add_argument("--fail-on", choices=("never", "any"), default="never")
+    parser.add_argument("--fail-on", choices=("never", "any"), action="append")
     options = parser.parse_args(rest)
+    if options.fail_on and len(set(options.fail_on)) > 1:
+        parser.error("conflicting --fail-on thresholds")
+    options.fail_on = options.fail_on[0] if options.fail_on else "never"
     try:
         with clash_agents.reading(selected):
             documents, skipped = review.load_project(options.repository)
@@ -198,6 +202,37 @@ def _missing_files(selected, rest):
     if skipped or not documents:
         return 2
     return int(options.fail_on == "any" and bool(found))
+
+
+def _budget(parser, args, rest):
+    budget = argparse.ArgumentParser(prog="context-clash --codex-budget DIR", allow_abbrev=False)
+    budget.add_argument("repository", nargs="?", type=Path, default=Path("."))
+    budget.add_argument("--format", choices=("text", "json"), action=Once)
+    budget.add_argument("--fail-on", choices=("never", "any"), action=Once)
+    options = budget.parse_args(rest)
+    if args.counts_only and options.format:
+        parser.error("--counts-only replaces the text report. Leave out --format.")
+    limit = 32768 if args.project_doc_max_bytes is None else args.project_doc_max_bytes
+    try:
+        report = codex_budget(options.repository, args.codex_budget, limit)
+    except (OSError, ValueError) as error:
+        parser.error(_reason(error))
+    if options.format == "json":
+        print(json.dumps(dict(version=review.VERSION, **report), indent=2))
+    else:
+        print(f"Codex project guide estimate: {report['status']}. {len(report['files'])} files. "
+              f"{report['required_bytes']} bytes needed, {report['limit_bytes']} limit, {report['over_bytes']} over.")
+        if not args.counts_only:
+            for f in report["files"]:
+                line = f", first omitted byte on line {f['first_omitted_line']}" if f["omitted_bytes"] else ""
+                if f["split_utf8"]:
+                    line += " (inside a UTF-8 character)"
+                print(f"  {f['path']}: {f['status']}, {f['counted_bytes']} of {f['bytes']} bytes counted{line}")
+            print("Static estimate for the selected root, default filenames and one working directory. "
+                  "No client settings or prompt inspected.")
+    if report["status"] == "no-guides":
+        return 2
+    return int(report["status"] == "overflow" and options.fail_on == "any")
 
 
 def run(argv=None):
@@ -226,6 +261,15 @@ def run(argv=None):
         except SystemExit:
             print("\n" + parser.format_help().strip())
         return 0
+    if args.codex_budget is not None:
+        if args.missing_files:
+            parser.error("Run --missing-files and --codex-budget separately.")
+        if (args.agents not in (None, "codex") or args.sarif or args.sarif_include_text or args.gitlab
+                or args.path_prefix is not None):
+            parser.error("--codex-budget is a separate check for Codex. Leave out other agents and code scanning options.")
+        return _budget(parser, args, rest)
+    if args.project_doc_max_bytes is not None:
+        parser.error("--project-doc-max-bytes needs --codex-budget DIR.")
     selected, named = (), None
     try:
         if args.agents is not None:

@@ -75,6 +75,34 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(pair("Use Java 17 as the bytecode target.", "Use JDK 21 for builds."))
         self.assertFalse(pair("Use PHP 8.1+ backed enums.", "PHP >= 8.4"))
 
+    def test_runtime_upper_bound_against_pin_and_minimum(self):
+        for requirement in ("Use Python 3.12.", "Use Python 3.12.1.",
+                            "Require Python >= 3.12.", "Use Python 4."):
+            self.assert_rule("Use Python < 3.12.", requirement, "runtime-version")
+        self.assert_rule("Requires Node.js <20", "Use Node >=20.", "runtime-version")
+        self.assert_rule("Python <3.10 required.", "Use Python 3.10.", "runtime-version")
+        self.assert_rule("Use `JDK <21`.", "Use Java 21.", "runtime-version")
+        self.assert_rule("Use Python <3.10.1.", "Use Python 3.10.2.", "runtime-version")
+
+    def test_runtime_upper_bounds_can_overlap(self):
+        for left, right in (
+                ("Use Python <3.12.", "Use Python 3.11."),
+                ("Use Python <3.12.", "Use Python >=3.10."),
+                ("Use Python <3.12.", "Use Python <3.13."),
+                ("Use Python <3.12.1.", "Use Python 3.12."),
+                ("Use Python <3.12.1.", "Use Python 3.12.0."),
+                ("Use Python <3.12.", "Use Python 3."),
+                ("Use Python <3.12.", "Use Node 20.")):
+            for a, b in ((left, right), (right, left)):
+                self.assertFalse(pair(a, b))
+
+    def test_upper_bound_only_for_simple_directives(self):
+        for line in ("Do not use Python <3.10.", "If you use Python <3.10, install the backport.",
+                     "Use Python <3.10 only for the docs.", "Use Python <3.10 or a newer release.",
+                     "Previously required Python <3.10.", "Use Python <3.10.x.",
+                     "Use Python <3.10, >=3.8.", "Use Python <=3.10.", "Use Python <3.10+."):
+            self.assertFalse(pair(line, "Use Python 3.12."), line)
+
     def test_script_and_task_comparisons(self):
         self.assert_rule("Run `make db migrate`.", "Run `just db migrate`.", "task-runner")
         self.assert_rule("Run `npm run build-ui`.", "Run `npm run ui:build`.", "script-name")

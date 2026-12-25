@@ -21,7 +21,7 @@ from clash_inputs import (
 from clash_loading import loading_notes
 from clash_markdown import related_directories, scopes_overlap
 
-VERSION = "0.6.0"
+VERSION = "0.7.0.dev1"
 __all__ = ["MAX_BYTES", "VERSION", "discover_documents", "main", "review_edits", "review_pair", "scan_documents"]
 MAX_ALERTS = 2_000
 MAX_SEMANTIC_PAIRS = 128
@@ -85,6 +85,7 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
     results, pairs, excluded, partial = [], [], 0, list(skipped)
     scored, over_budget, counted = 0, 0, 0
     prior = semantic.shortlisted if semantic is not None else 0
+    outside = getattr(semantic, "outside_shortlist", 0)
     for name, doc in parsed.items():
         if doc.long_lines:
             partial.append({"path": name, "reason": f"unsupported long lines skipped: {doc.long_lines} "
@@ -160,6 +161,9 @@ def scan_documents(documents, skipped, *, root=None, changes=None, revision=None
         report["semantic"] = {"pairs_scanned": scored, "passage_pairs_scored": semantic.shortlisted - prior,
                               "rules_only_due_to_limit": over_budget,
                               "suggestions": sum(m["confidence"] == "semantic" for m in results)}
+        extra = getattr(semantic, "outside_shortlist", 0) - outside
+        if extra:
+            report["semantic"]["passage_pairs_outside_shortlist"] = extra
         report["files_with_signals"] = [p for p in documents if p in report["files_with_signals"]
                                         or p in semantic.recognized]
     return report
@@ -210,6 +214,12 @@ def context_for(report):
         context["Local semantic review"] = (
             f'{stats["pairs_scanned"]} file pairs, {stats["passage_pairs_scored"]} passage comparisons, '
             f'{stats["suggestions"]} suggestions. Verify scope and exceptions.')
+        outside = stats.get("passage_pairs_outside_shortlist", 0)
+        if outside:
+            unit = "pair" if outside == 1 else "pairs"
+            context["Semantic shortlist"] = (
+                f"{outside} eligible passage {unit} exceeded the whole-guide limit. "
+                "Check important instructions directly.")
     managed = {note["path"] for note in report.get("coverage_notes", ()) if note["kind"] == "nextjs-generated"}
     wrappers = {entry["path"] for entry in report.get("guide_imports", ()) if entry["wrapper"]}
     reviewed = set(report.get("changed_policies", report["files"]))
@@ -297,20 +307,30 @@ def print_text(report):
         print(f"Skipped {printable(entry['path'])}: {printable(entry['reason'])}", file=sys.stderr)
 
 
+class Once(argparse.Action):
+    """Refuse an option that is given twice. The first value would be lost without a word."""
+
+    def __call__(self, parser, namespace, values, option=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"Give {option} only once.")
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="Context Clash " + VERSION)
     parser.add_argument("repository", nargs="?", type=Path)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--pair", nargs=2, type=Path, metavar=("FILE_A", "FILE_B"),
+    mode.add_argument("--pair", action=Once, nargs=2, type=Path, metavar=("FILE_A", "FILE_B"),
                       help="review two named UTF-8 documents without repository discovery")
-    mode.add_argument("--changed-since", metavar="REV", help="compare changed policy files with applicable current guides")
+    mode.add_argument("--changed-since", action=Once, metavar="REV",
+                      help="compare changed policy files with applicable current guides")
     mode.add_argument("--root-only", action="store_true", help="scan the original five root tool families")
-    mode.add_argument("--focus", metavar="GUIDE:LINE",
+    mode.add_argument("--focus", action=Once, metavar="GUIDE:LINE",
                       help="with --semantic, look up the three closest instructions in other guides")
-    mode.add_argument("--related-since", metavar="REV",
+    mode.add_argument("--related-since", action=Once, metavar="REV",
                       help="with --semantic, look up related passages for added or edited instruction lines")
-    mode.add_argument("--review-since", metavar="REV",
+    mode.add_argument("--review-since", action=Once, metavar="REV",
                       help="with --semantic, flag possible conflicts on added or edited lines and show related passages")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     extra = parser.add_mutually_exclusive_group()

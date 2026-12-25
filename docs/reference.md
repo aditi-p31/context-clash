@@ -73,6 +73,17 @@ The [example report](https://aditi-p31.github.io/context-clash/guide-coverage.ht
 - The checker identifies [Next.js markers](https://nextjs.org/docs/app/guides/ai-agents) for agent rules, feedback, upgrade reminders and the legacy docs index in `AGENTS.md`. It reports ranges and incomplete markers. Check the project configuration before assuming that a particular section will be refreshed.
 - The scan reads files on disk. It never starts a client or follows an import outside the scanned guides. `--changed-since` and `--review-since` include relevant coverage notes. `--pair` checks markers but makes no assumptions about the files' original locations. Standalone line lookups focus on related text.
 
+When a Claude guide imports the local `AGENTS.md`, a `claude-repeated-block` note points to the first
+identical section between matching `<!-- name:start -->` and `<!-- name:end -->` lines in both guides.
+This can catch a generator writing to both files after you add an import. Compare the guides again
+after regeneration. Marker names can have up to 64 characters in total. Use ASCII letters,
+digits, dots, underscores or hyphens. A colon can separate nonempty parts, as in `team:guide`.
+Names with a colon also support `<!-- team:guide start -->` and `<!-- team:guide end -->`.
+Use the same form at both ends. Plain comments such as `<!-- example start -->` are ignored.
+The check ignores differences in line endings and skips sections with only blank lines or HTML comments.
+Nested markers, incomplete pairs or a reused marker name disable this check for that whole file.
+It cannot tell which text a running client received.
+
 In JSON, `coverage_notes` contains the advice and `guide_imports` lists imports the checker could trace. An import-only wrapper can be useful even when it has no instructions of its own. These notes stay separate from `candidates` and never fail a conflict check.
 
 ### Find files that are gone
@@ -103,6 +114,23 @@ A path is reported only if the project has the folder it points into, or if a li
 **How often is it right?** We ran it on the file lists of 85 public projects from 24 December 2026, and compared each report with the history of the project. It named 30 paths. For 28 of them the file had moved, was deleted or had never been there. The other two were a sample file in a command and a file that the guide asks you to create. We did not count what it misses.
 
 In a Git checkout, the check asks Git for the file list and the ignore rules. Use it only in a checkout you trust.
+
+### Will the full Codex guide fit in a subdirectory?
+
+**Preview in 0.7.0.dev1.** Use this checkout or the [preview checker](../downloads/v0.7.0.dev1/context-clash-review.pyz). The stable 0.6.0 release predates this option. Run the budget estimate and `--missing-files` separately. From the checkout, point the checker at a local repository and give the directory where a contributor starts Codex.
+
+```sh
+python3 clash_options.py /path/to/repo --codex-budget packages/server
+python3 clash_options.py /path/to/repo --codex-budget packages/server --format json --fail-on any
+```
+
+Use `.` to check the root alone. For pull requests, check the proposed merge as well as the author’s branch. A parent guide can grow enough to push the last instructions in a child guide past the limit.
+
+The [default Codex lookup](https://developers.openai.com/codex/guides/agents-md/) selects one guide per directory from the supplied root through the requested directory. An `AGENTS.override.md` takes precedence over `AGENTS.md`, even when empty. The [loader](https://github.com/openai/codex/blob/f8cc658d4616a071489aa0d2d67a04b57cb20412/codex-rs/core/src/agents_md.rs#L151-L211) limits the source bytes before discarding whitespace-only text. We count UTF-8 bytes including a BOM and CRLF, excluding separators and prompt wrappers. The default limit is 32,768 bytes. Use `--project-doc-max-bytes N` for a different positive limit. Zero disables project instructions in Codex.
+
+Each row shows how many bytes count and, for lost content, the first affected line (counting LF) and whether the boundary splits a UTF-8 character. `--counts-only` hides paths. The check never prints guide text. A complete estimate exits 0. Add `--fail-on any` to exit 1 on overflow. A missing guide chain, invalid input or unreadable guide exits 2. The regular conflict scan is unchanged.
+
+This is a static estimate for one trusted project using the default filenames. The checker skips unrelated directories and refuses symlinks, nested Git roots, binary or invalid UTF-8 guides and files beyond the scan limits. It reads no client settings, home guides, custom fallback names or actual prompt. Confirm unusual configurations in the client.
 
 ### Look up a line or compare meaning
 
@@ -171,6 +199,8 @@ In [change-review](../examples/change-review), the two root guides disagree on t
 | See more possible disagreements in ordinary prose | `python3 context_clash_review.py . --broad --html broad.html` |
 | Limit discovery to the original five root tool families | `python3 context_clash_review.py . --root-only` |
 
+Choose one comparison per invocation. For three arbitrary documents, run `--pair A B`, `--pair A C` and `--pair B C` separately and check each exit code. For a project with recognized guide names, scan the project folder to compare guides with overlapping scope. Repeating `--pair`, `--changed-since`, `--focus`, `--related-since` or `--review-since` exits 2 before a review can silently lose its first target.
+
 `--changed-since` compares each changed guide against the current guides that may also apply. It includes tracked edits, additions and non-ignored untracked guides. For branch changes, use a local base commit or merge base in place of `HEAD`. Deletions appear as unavailable paths. A change to a package manifest alone does not trigger a guide comparison. Run a full scan after changing scripts. All three change modes invoke Git. Use them only in a checkout you trust. The changed path list is limited to 16 MiB and 250,000 entries. Line lookup allows 4 MiB of patch data per file, 16 MiB total and 16,384 changed lines before selecting instructions.
 
 ### What the checker reads
@@ -215,6 +245,7 @@ Removing only the backticks around one assignment can hide the warning even if t
 
 - **Strong** marks a direct pattern such as the same command being required and prohibited. Context can still make both instructions correct.
 - **Review** marks possible differences in tasks, runtime versions, package managers, framework choices, branches, file policies, naming or validation. The checker also compares import boundaries, file types, protected artifacts, writing languages, API success codes, final container images, locale catalogs and tenant filters. Follow the suggested check before changing a guide.
+- **Runtime limits** include simple directives such as “Use Python <3.12.” This triggers review against “Use Python 3.12.” or “Require Python >=3.12.” A pin such as 3.11 covers all its patch versions. Two upper limits can both be satisfied. Conditional limits, combined ranges and inclusive ceilings are outside this check. Review targets and CI settings before calling a difference a conflict.
 - **Exclusive outputs** can flag two directives such as “Save the audit log only as `out/audit.csv`” and “Store the audit log exclusively at `logs/audit.csv`”. The check compares literal relative filenames for a matching named output and section within the same guide root. It skips indented lines and lists with differing introductions. Confirm the workflow and working directory before changing either guide. Templates, aliases and other wording can escape this check.
 - **Package managers in plain sentences** can trigger a review when one guide says “Use pnpm.” and the other says “Use yarn.” It reads short sentences, install commands such as `npm ci`, and shell blocks. It covers npm, pnpm, yarn and bun for JavaScript, and uv, poetry, pdm, pipenv and pip for Python. It skips sentences with a condition, an “or”, or another purpose such as publishing. It also reads what stands around the sentence or command: the text before it (“Go to `website/`.”), the sentence after it (“Only the docs need it.”) and a tag such as `<example>` around it. A command in a shell block counts only if the comments next to it hold plain install words, as in “# install dependencies”. A guide that lets the reader choose (“npm or yarn”, “any package manager works”) gets no finding from this rule for that language.
 - **Indentation** gives a review finding for two different answers, such as “Use 2 spaces.” and “Use tabs.” If one line or its heading names a language, a file type or a folder, the other must name the same one.
@@ -231,6 +262,12 @@ The scanner reads up to 1 MiB per guide, 8 MiB of guide text overall, 128 guides
 
 The optional English-language models consider up to 512 passages per guide. Automatic mode scores up to six similar passage pairs and six additional pairs with a shared action and distinctive terms. It returns up to two semantic suggestions per file pair and processes at most 128 pairs with differing contents. Commands in shell blocks remain part of rule review. Split large workspaces into smaller reviews.
 
+When either six-pair limit drops eligible comparisons, text and HTML show a **Semantic shortlist** note.
+In JSON, `semantic.passage_pairs_outside_shortlist` counts those extra passage pairs across the whole-guide scan.
+The field is absent when there is no excess. It excludes passages filtered earlier. A separate review of
+edited lines can still score a pair outside that shortlist. The count is advisory and leaves the exit code
+unchanged. Even without a note, check high-impact instructions such as release approvals directly in both guides.
+
 ### How well does it work?
 
 On **64 simulated edits** to guides in seven public projects, edit review linked **9 of 32** inserted conflicts to the intended source line. Whole-guide review with the same models linked **1 of 32**. The trade-off was two alerts on compatible edits, up from zero. Both modes missed most conflicts. Keep a person in the review loop.
@@ -238,6 +275,10 @@ On **64 simulated edits** to guides in seven public projects, edit review linked
 The rule checker still flagged 15 of 15 positive pairs and none of the 77 compatible pairs on the development set used to build it. These results describe different tasks. [Inspect the cases, limitations and reproduction steps](../benchmarks/evaluation-v0.3.0.md).
 
 ## Evaluate another detector
+
+For a checker that reviews **individual edits**, [export and score 64 paired changes](../benchmarks/score-edits.md).
+Supply source lines, yes or no decisions, or up to three suggested lines per edit.
+The file pair exercise below measures a different task.
 
 ### Compare scores in your browser
 

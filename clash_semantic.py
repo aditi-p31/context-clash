@@ -198,6 +198,13 @@ def _separate_tasks(a, b):
             return True
         if y.search(a) and x.search(b) and not (x.search(a) or y.search(b)):
             return True
+    # Short, independent directives about different named settings can coexist.
+    # Keep qualifiers, assignments, aliases and lists available for semantic review.
+    if "_" in a and "_" in b:
+        names = [re.fullmatch(r"(?i:(?:always|never|do not|don't|must not) set) "
+                              r"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)[.!]?", s) for s in (a, b)]
+        if all(names) and names[0][1] != names[1][1]:
+            return True
     # Two different checks in a list of prerequisites can both be run.
     checks = [re.match(r"^(?:always )?(?:run|execute) (\S+) ([a-z][\w-]*)\b.*\bbefore\b", s, re.IGNORECASE)
               for s in (a, b)]
@@ -269,6 +276,7 @@ class SemanticReviewer:
         self._nli = lru_cache(maxsize=1024)(models.contradiction)
         self.checked = 0
         self.shortlisted = 0
+        self.outside_shortlist = 0
         self.truncated = set()
         self.recognized = set()
 
@@ -396,6 +404,8 @@ class SemanticReviewer:
                 pool.append((strength, i, j, similarity, not ordinary))
         ranked = []
         choices = nlargest(SHORTLIST, shortlist) + nlargest(ANCHORED_LIMIT, anchored)
+        # Count per file pair, before any separate lookup of edited lines.
+        self.outside_shortlist += len(shortlist) + len(anchored) - len(choices)
         for _, i, j, similarity, secondary in choices:
             a, b = left[i], right[j]
             self.shortlisted += 1
