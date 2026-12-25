@@ -88,7 +88,7 @@ AGENTS.md:12  scripts/builds.sh  (also line 40)
   Did you mean scripts/build.sh?
 ```
 
-It reads the guides of all supported agents and the Markdown files in the `skills`, `agents`, `commands` and `prompts` folders of `.claude`, `.github`, `.agents`, `.cursor`, `.codex` and `.gemini`. Add `--fail-on any` to end with exit code 1 if it finds something, `--format json` to read the list as data, or `--agents claude` to check only the guides of one agent. A normal scan shows the list for the guides it compares. That never changes its exit code. The hook, the Action and the SARIF and GitLab files leave the list out.
+It reads the guides of all supported agents and the Markdown files in the `skills`, `agents`, `commands` and `prompts` folders of `.claude`, `.github`, `.agents`, `.cursor`, `.codex` and `.gemini`. Add `--fail-on any` to end with exit code 1 if it finds something ([ready CI file](action.md#fail-the-build-when-a-guide-names-a-file-that-is-gone)), `--format json` to read the list as data, or `--agents claude` to check only the guides of one agent. A normal scan shows the list for the guides it compares. That never changes its exit code. The hook, the Action and the SARIF and GitLab files leave the list out.
 
 A path is reported only if the project has the folder it points into, or if a link leads to it. These stay quiet, so a stale path in such a line is missed:
 
