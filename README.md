@@ -44,6 +44,7 @@ AGENTS.md:12  scripts/builds.sh
 | Get a report you can click through | add `--html review.html` |
 | Ask your coding agent to find and fix it | [install the skill](docs/agent-skill.md) |
 | Check every pull request | use the [GitHub Action](docs/action.md) |
+| Stop a pull request that leaves an old file name in a guide | [add two lines to your CI](docs/action.md#fail-the-build-when-a-guide-names-a-file-that-is-gone) |
 | Check before each commit | use the [pre-commit hook](docs/install.md#optional-pre-commit-hook) |
 | Use uv, pipx or a single file | [see all ways to install](docs/install.md) |
 | See if Claude Code or Codex may skip a guide | [check guide coverage](docs/reference.md#check-which-guides-load) |

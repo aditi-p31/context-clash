@@ -65,6 +65,33 @@ After you have reviewed the first results, change the existing `fail-on` line in
 
 `strong` stops on the clearest matches, such as "always use pnpm" against "requires yarn". `any` stops on every finding. Both also stop when the status is not `complete`.
 
+## Fail the build when a guide names a file that is gone
+
+This works with only one guide. Save it as `.github/workflows/check-guides.yml`:
+
+```yaml
+name: Check agent guides
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install context-clash==0.6.0
+      - run: context-clash . --missing-files --fail-on any
+```
+
+The two last lines work in any other CI system too. The log shows each path with its line, and often the new name. [What it reports and what it leaves out](reference.md#find-files-that-are-gone)
+
+This project [runs the same check](https://github.com/aditi-p31/context-clash/actions/workflows/check-guides.yml) on itself.
+
 <a name="compare-two-snapshots"></a>
 ## More it can do
 
