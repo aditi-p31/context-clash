@@ -7,7 +7,7 @@ Every option, rule and limit. New here? Start with the [front page](../README.md
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
 - **Check a package change.** Switch between **Missing**, **Alias** and **Hook** in the browser. Then [replay the three cases offline](action-details.md#replay-a-package-change-offline) to see which checks would block a pull request. The [original interactive example](https://aditi-p31.github.io/context-clash/demo.html) shows the two guides together.
-- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.5.1/context-clash-demo.html).
+- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.5.2.dev1/context-clash-demo.html).
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
 - **Add it to a team workflow** with the [GitHub Action](action.md) or [pre-commit hook](install.md#optional-pre-commit-hook). Both are advisory by default. The hook reports counts and status. Action summaries can reveal relative paths. Run the full CLI privately because it can print guide text.
@@ -161,6 +161,14 @@ npm run ui-test
 ```
 
 Both point to `apps/web/package.json`. Simple relative directory changes accumulate within a shell block and reset at the closing fence. The scanner reads the text without executing the commands. Inspect dynamic paths, parent directories, package-manager flags, conditional commands and shell variables manually. A matching pair of script bodies cannot establish runtime equivalence.
+
+### Script commands and package manager policies
+
+The [0.5.2.dev1 standalone preview](../downloads/v0.5.2.dev1/context-clash-review.pyz) flags a guide that says “Package manager: pnpm only” alongside a checklist such as “Run `yarn lint`”. The `script-manager` finding is advisory. Verify the intended directory and its `package.json` before changing the command. A mobile app and the project root can both define `test` with different behavior.
+
+This check compares explicit requirements for npm, pnpm, Yarn or Bun against literal `run` commands and common shortcuts such as `yarn test` and `yarn lint`. Use a package-manager label, project-wide rule or explicit instruction about scripts. The guides must share a root and resolve to the same directory. A preference or a rule limited to installs does not establish which runner a script needs. Check exceptions, custom shortcuts, workspace flags and dynamic paths manually.
+
+### Earlier changes to command matching
 
 **New in 0.5.1.** The checker tracks literal paths beyond common package names. For example, “Run `npm ci` in `tools/red`” and “Never run `npm ci` in `tools/blue`” apply in different directories. Changing the second directory to `tools/red` creates a strong conflict.
 

@@ -238,6 +238,16 @@ def difference(topic, a, b, paths, manifests):
         both = a.kind == b.kind == "manager"
         return ("exclusive-package-manager", f"The guides specify different {a.subject} managers ({x} and {y}).",
                 "Check the packageManager field, lockfile and package boundaries.", both)
+    if topic == "script-manager":
+        if a.kind == b.kind or file_root(paths[0]) != file_root(paths[1]):
+            return
+        root = file_root(paths[0])
+        folder = _package_directory(root, a)
+        if folder is None or folder != _package_directory(root, b):
+            return
+        required, runner = (x, y) if a.kind == "script-policy" else (y, x)
+        return ("script-manager", f"One guide requires {required}. The other runs a script with {runner}.",
+                "Check the working directory, packageManager and scripts in package.json for an exception.", False)
     if topic == "script":
         return _script_difference(a, b, paths, manifests)
     if topic == "runtime":

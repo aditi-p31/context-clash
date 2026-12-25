@@ -68,6 +68,8 @@ RULES = {
     "related-prose": ("Two related passages", "Compare the subject, conditions and exceptions."),
     "runtime-version": ("Different runtime versions",
                         "Compare the runtime pin with the build configuration and the CI matrix."),
+    "script-manager": ("A script uses a different package manager than required",
+                       "Check the working directory, packageManager and scripts in package.json for an exception."),
     "script-name": ("Different script names for a similar task",
                     "Compare the package scripts, working directories and lifecycle hooks."),
     "semantic-contrast": ("Two passages may contradict each other",

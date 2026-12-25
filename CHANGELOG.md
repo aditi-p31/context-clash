@@ -1,5 +1,12 @@
 # Context Clash changes
 
+## 0.5.2.dev1 (preview)
+
+- Flag a script that uses another package manager when a guide explicitly requires one JavaScript manager. Checklists, shell blocks and common script lists count. A preference or an install-only rule is insufficient.
+- Keep these findings advisory and compare only matching working directories under the same guide root.
+
+The preview is available from this checkout. The stable PyPI release is 0.5.1. Try the [standalone checker](downloads/v0.5.2.dev1/context-clash-review.pyz) or read [what this check covers](docs/reference.md#script-commands-and-package-manager-policies).
+
 ## 0.5.1
 
 - Compare commands across named directories such as `tools/red` and `tools/blue`. An unclear location calls for review.

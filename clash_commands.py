@@ -2,7 +2,7 @@
 
 import re
 
-from clash_markdown import UNKNOWN_DIRECTORY, command_steps, shell_line
+from clash_markdown import CAUTION, UNKNOWN_DIRECTORY, command_steps, shell_line
 
 EXECUTABLE = re.compile(
     r"^(?:npm|pnpm|yarn|bun|bunx|npx|pip|pip3|pipenv|python(?:3(?:\.\d+)?)?|"
@@ -174,9 +174,84 @@ def script_task(cmd):
     return task
 
 
+# A package manager preference, or a restriction on installs alone, need
+# not cover scripts. Require an explicit, unqualified exclusive policy.
+_JS = r"(?:npm|pnpm|yarn|bun)"
+_PROJECT = r"(?:workspace|repo|repository|project|monorepo)"
+_ONLY = re.compile(
+    rf"(?i)(?:package manager\s*:\s*({_JS}) (?:only|exclusively)|"
+    rf"(?:(?:this is )?a )?({_JS})-only {_PROJECT}|"
+    rf"this {_PROJECT} (?:uses only|only uses) ({_JS})|"
+    rf"only ({_JS}) is allowed in this {_PROJECT}|"
+    rf"use ({_JS}) (?:only|exclusively) for (?:all )?(?:package )?scripts|"
+    rf"(?:only use|use only|always use|must use|use exclusively) ({_JS}) "
+    rf"(?:for (?:all )?(?:package )?scripts|in this {_PROJECT}))"
+    rf"(?: \(never (?:use )?{_JS}(?: (?:or|and) {_JS})*\))?[.!]?")
+_EXCEPTION = re.compile(
+    r"(?i)\b(?:examples?|previously|legacy|deprecated|migration|fallback|unless|except\w*|"
+    r"if|when|optional\w*|however|but|alternativ\w*|instead|warnings?|troubleshooting|"
+    r"no longer|prohibited|forbidden|discouraged|avoid|disallowed|banned|do not|don't|not allowed|"
+    r"replaced|disabled|obsolete|unsupported)\b")
+_TASK = re.compile(
+    rf"({_JS}) (?:run(?:-script)? [\w][\w:.-]*|(?:test|lint|build|start|dev|format|"
+    r"check|typecheck|e2e|ios|android)(?:[:.-][\w:.-]+)?)")
+
+
+def _script_context(passage, directive):
+    """Skip conditional instructions, counterexamples and historical commands."""
+    if not re.search(rf"(?i)\b{_JS}\b", directive):
+        return False
+    for context in (passage.section, passage.introduction, passage.caption, passage.fence_caption):
+        if CAUTION.search(context) or _EXCEPTION.search(context):
+            return False
+        if re.search(r"(?i)\b(?:install(?:s|ing|ation)?|dependencies)\b", context):
+            return False
+        if re.match(_WHERE, context) and not _SUFFIX.match(context):
+            return False
+    return not _EXCEPTION.search(directive)
+
+
+def _script_runner(cmd, text):
+    # _location has already removed a recognized literal qualifier. Don't
+    # interpret an unresolved one (e.g. "in app") as the guide's own root.
+    if CAUTION.search(text) or re.search(_WHERE, text) or re.search(
+            r"(?i)\b(?:not|or|fails?|failed|broken|unsupported|removed|allowed|permitted)\b", text):
+        return
+    match = _TASK.fullmatch(cmd)
+    if not match:
+        return
+    if match[1] == "npm" and not cmd.startswith(("npm run ", "npm run-script ")) and cmd not in {"npm test", "npm start"}:
+        return
+    # A built-in such as "bun test" is not a package script.
+    if match[1] == "bun" and not cmd.startswith("bun run "):
+        return
+    return match[1]
+
+
+def script_exception(text):
+    """An exception can follow the policy on the next Markdown line."""
+    return re.search(r"(?i)\b(?:except\w*|unless|however|but|allowed|permitted|may|can|does not apply)\b", text)
+
+
 def commands(passage, text):
     """Return (kind, task, value, cwd) records. Task aliases are always review-only."""
     folder, directive = _location(passage, text)
+    eligible = _script_context(passage, directive)
+    if eligible and not passage.shell:
+        sentence, *tail = re.split(r"(?<=[.!])\s+", directive.replace("`", ""), maxsplit=1)
+        if passage.section.split(" / ")[-1].lower() == "package manager":
+            sentence = "Package manager: " + sentence
+        policy = _ONLY.fullmatch(sentence)
+        if policy and not any(script_exception(t) for t in tail):
+            yield "script-policy", "JavaScript", next(g.lower() for g in policy.groups() if g), folder
+        # A bare command in a checklist or Scripts list need not start with
+        # "Run". Keep it out of the stronger command-prohibition rules.
+        if (re.search(r"(?i)\b(?:scripts|commands|checklist)\b", passage.section)
+                or re.match(r"\s*[-*+] +\[[ xX]\] ", passage.original)):
+            snippet = re.match(r"`([^`]+)`", directive)
+            runner = snippet and _script_runner(snippet[1], directive)
+            if runner:
+                yield "script-runner", "JavaScript", runner, folder
     for raw, direction in _commands(passage, directive):
         if direction == "forbid" and "&&" in raw:
             # The prohibition can concern the combination alone.
@@ -203,6 +278,9 @@ def commands(passage, text):
             script = _script(cmd)
             if script:
                 yield "script", script_task(script), cmd, cwd
+                runner = eligible and _script_runner(cmd, directive)
+                if runner:
+                    yield "script-runner", "JavaScript", runner, cwd
             install = re.fullmatch(r"(npm|pnpm|bun|yarn) (?:install|ci|i)(?: --[\w=-]+)*", cmd)
             if install:
                 yield "install", "JavaScript", install[1], cwd

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 
 from clash_artifacts import artifact_facts, exclusive_output
-from clash_commands import NEGATIVE, commands, managers
+from clash_commands import NEGATIVE, commands, managers, script_exception
 from clash_contrast import claim, index_claims
-from clash_markdown import MAX_LINE, Passage, front_matter, passages
+from clash_markdown import MAX_LINE, UNKNOWN_DIRECTORY, Passage, front_matter, passages
 from clash_paths import extract_paths
 from clash_policies import PlainSentences, policy_facts
 
@@ -297,6 +298,7 @@ def parse_document(text, *, broad=False, preferred=()):
     by_task = {}
     truncated = False
     seen = {}
+    manager_seen = {}
     path_lines = []
     claims = []
     plain = PlainSentences(lines, first, scope_of)
@@ -322,19 +324,32 @@ def parse_document(text, *, broad=False, preferred=()):
             break
         scope = None
         for kind, subject, value, directory in extract(p):
+            index_by_key = seen
+            if kind in {"script-policy", "script-runner"}:
+                if directory == UNKNOWN_DIRECTORY:
+                    continue
+                if kind == "script-policy" and p.number < len(lines) and script_exception(lines[p.number]):
+                    continue
+                # One bucket per working directory. A large monorepo should
+                # not exhaust the 24-fact limit or displace earlier rules.
+                subject = str(PurePosixPath(directory))
+                index_by_key = manager_seen
             if scope is None:
                 scope = scope_of(p)
             key = (kind, subject, value.casefold() if kind == "toolchain" else value, scope, directory)
             if kind in {"exclusive-output", "test-environment"}:
                 key += (p.section, p.introduction, p.original[:1].isspace())
-            if key in seen:
+            if key in index_by_key:
                 # A repeated directive can be the line a maintainer just edited.
-                if p.number in preferred and seen[key] is not None:
-                    bucket, index = seen[key]
+                if p.number in preferred and index_by_key[key] is not None:
+                    bucket, index = index_by_key[key]
                     if bucket[index].source.number not in preferred:
                         bucket[index] = Fact(kind, subject, value, p, scope, directory)
                 continue
-            seen[key] = None
+            if index_by_key is manager_seen and len(manager_seen) >= 512:
+                truncated = True
+                continue
+            index_by_key[key] = None
             if kind in {"mention", "replaced"}:
                 topic = "command"
             elif kind == "output-location":
@@ -343,13 +358,15 @@ def parse_document(text, *, broad=False, preferred=()):
                 topic = "prefix"
             elif kind in {"manager", "install", "ban"}:
                 topic = "package"
+            elif kind in {"script-policy", "script-runner"}:
+                topic = "script-manager"
             else:
                 topic = kind
             bucket = by_task.setdefault((topic, subject), [])
             if len(bucket) >= 24:
                 truncated = True
                 continue
-            seen[key] = (bucket, len(bucket))
+            index_by_key[key] = (bucket, len(bucket))
             bucket.append(Fact(kind, subject, value, p, scope, directory))
         plain.read(p)
     # These come last and never use up the limits of the rules above.
