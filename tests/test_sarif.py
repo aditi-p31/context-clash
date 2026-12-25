@@ -288,10 +288,10 @@ class SarifTests(Project):
                 self.assertIn(f"Guides read: {1 if name in ('one', 'partial') else 2}.", result.stdout)
                 self.assertEqual((self.root / name / "context-clash.json").exists(), kept)
 
-    def test_a_linked_guide_and_the_import_that_avoids_it(self):
+    def test_a_linked_guide_is_complete_only_if_its_text_was_read(self):
         text = (ROOT / "docs/sarif-reference.md").read_text(encoding="utf-8")
         self.assertIn("**Use a gate only in repositories with at least two guides.**", text)
-        self.assertIn("**A `CLAUDE.md` that is a symbolic link makes the scan incomplete.**", text)
+        self.assertIn("**A `CLAUDE.md` that links to `AGENTS.md` is fine.**", text)
         self.put("AGENTS.md", "Use Node.js 20.\n")
         self.put(".clinerules/a.md", "Use Node.js 18.\n")
         self.put("CLAUDE.md", "@AGENTS.md\n")
@@ -301,6 +301,10 @@ class SarifTests(Project):
             os.symlink("AGENTS.md", str(self.root / "CLAUDE.md"))
         except (OSError, NotImplementedError):
             self.skipTest("This account cannot create symbolic links")
+        self.assertEqual(self.scan()["properties"]["status"], "complete")
+        (self.root / "CLAUDE.md").unlink()
+        self.put("docs/rules.md", "Use Node.js 22.\n")
+        os.symlink("docs/rules.md", str(self.root / "CLAUDE.md"))
         self.assertEqual(self.scan(code=2)["properties"]["status"], "incomplete")
 
     def test_gate_and_file_work_together(self):

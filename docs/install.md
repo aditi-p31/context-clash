@@ -14,7 +14,7 @@ After that it works offline.
 **No internet on the computer?** Get the single file elsewhere and copy it over:
 
 ```sh
-curl -LO https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.5.1/downloads/v0.5.1/context-clash-review.pyz
+curl -LO https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.6.0/downloads/v0.6.0/context-clash-review.pyz
 python3 context-clash-review.pyz .
 ```
 
@@ -25,7 +25,7 @@ context-clash --version
 context-clash .
 ```
 
-The first line prints `Context Clash 0.5.1`. The second checks the project folder you are in.
+The first line prints `Context Clash 0.6.0`. The second checks the project folder you are in.
 
 The output and the HTML report quote your guides, so keep them out of public logs. Next: [what the findings mean](reference.md#interpret-the-findings).
 
@@ -36,7 +36,7 @@ Add this to `.pre-commit-config.yaml` in your project. If the file already has a
 ```yaml
 repos:
   - repo: https://github.com/aditi-p31/context-clash
-    rev: v0.5.1
+    rev: v0.6.0
     hooks:
       - id: context-clash
 ```

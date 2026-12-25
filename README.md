@@ -24,6 +24,19 @@ You see both lines together:
 
 With uv you need no install: `uvx context-clash .` Or [try it in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash) first.
 
+## Only one guide? Find files that are gone
+
+Files move, and guides keep the old name. This lists every file that a guide or skill names but your project does not have:
+
+```sh
+context-clash . --missing-files
+```
+
+```
+AGENTS.md:12  scripts/builds.sh
+  Did you mean scripts/build.sh?
+```
+
 ## Use it where you need it
 
 | You want to | Do this |

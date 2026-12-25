@@ -1,11 +1,12 @@
 # Context Clash changes
 
-## 0.5.2.dev1 (preview)
+## 0.6.0
 
-- Flag a script that uses another package manager when a guide explicitly requires one JavaScript manager. Checklists, shell blocks and common script lists count. A preference or an install-only rule is insufficient.
-- Keep these findings advisory and compare only matching working directories under the same guide root.
+- **Find files that are gone.** `context-clash . --missing-files` lists files that a guide names but the project does not have, with the likely right name. One guide is enough. It reads the skills, agents and commands of the project too. A normal scan shows the same list for its guides. [What it checks](docs/reference.md#find-files-that-are-gone)
+- **`CLAUDE.md` as a link to `AGENTS.md` works.** The scan reads the text once and is complete. Before, it ended with exit code 2.
+- Flag a script that uses another package manager when a guide explicitly requires one JavaScript manager. Checklists, shell blocks and common script lists count. A preference or an install-only rule is insufficient. [What this check covers](docs/reference.md#script-commands-and-package-manager-policies)
 
-The preview is available from this checkout. The stable PyPI release is 0.5.1. Try the [standalone checker](downloads/v0.5.2.dev1/context-clash-review.pyz) or read [what this check covers](docs/reference.md#script-commands-and-package-manager-policies).
+Upgrade with `pip install -U context-clash` or download the [standalone checker](downloads/v0.6.0/context-clash-review.pyz).
 
 ## 0.5.1
 

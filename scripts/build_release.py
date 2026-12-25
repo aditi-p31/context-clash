@@ -17,7 +17,7 @@ def main():
                             "clash_policies.py", "clash_artifacts.py", "clash_changes.py",
                             "clash_generated.py", "clash_loading.py",
                             "review_packet.py", "clash_agents.py", "clash_sarif.py",
-                            "clash_options.py", "LICENSE")}
+                            "clash_options.py", "clash_files.py", "LICENSE")}
     modules["__main__.py"] = b"from clash_options import run\nraise SystemExit(run())\n"
     with ZipFile(args.output, "x") as out:
         for name, data in modules.items():

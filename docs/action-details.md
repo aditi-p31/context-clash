@@ -24,10 +24,10 @@ The [interactive example](https://aditi-p31.github.io/context-clash/demo.html) l
 Would a pull request adding only a test setup hook trigger your check? Try **Missing**, **Alias** and **Hook** in the [browser checker](https://huggingface.co/spaces/aditiPatodiya/context-clash). From a source checkout, replay the three cases with Python 3.8+ to compare the two failure thresholds.
 
 ```sh
-python3 -ISB examples/replay_package.py downloads/v0.5.1/context-clash-review.pyz
+python3 -ISB examples/replay_package.py downloads/v0.6.0/context-clash-review.pyz
 ```
 
-Alternatively, save [replay_package.py](../examples/replay_package.py) and the [v0.5.1 checker](../downloads/v0.5.1/context-clash-review.pyz) together and run `python3 -ISB replay_package.py context-clash-review.pyz` in that folder. The example uses a temporary project. It reads no guides from your checkout and runs no npm scripts.
+Alternatively, save [replay_package.py](../examples/replay_package.py) and the [v0.6.0 checker](../downloads/v0.6.0/context-clash-review.pyz) together and run `python3 -ISB replay_package.py context-clash-review.pyz` in that folder. The example uses a temporary project. It reads no guides from your checkout and runs no npm scripts.
 
 | Change to the synthetic package | Candidates | Matching scripts | Exit with `strong` | Exit with `any` |
 | --- | ---: | ---: | ---: | ---: |
@@ -59,13 +59,13 @@ jobs:
         with:
           persist-credentials: false
       - id: clash
-        uses: aditi-p31/context-clash@v0.5.1
+        uses: aditi-p31/context-clash@v0.6.0
 ```
 
 This example shows the default scope of five guide families. The [starter workflow](action.md)
 includes all supported agents with `agents: all`.
 
-For an immutable pin, replace `v0.5.1` with the full commit SHA you verified for the [Context Clash tag](https://github.com/aditi-p31/context-clash/tree/v0.5.1). GitHub explains [how to pin third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
+For an immutable pin, replace `v0.6.0` with the full commit SHA you verified for the [Context Clash tag](https://github.com/aditi-p31/context-clash/tree/v0.6.0). GitHub explains [how to pin third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
 
 Keep the action and the project checkout separate. Avoid `uses: ./`, which would load action code from the pull request. Keep this job on `pull_request`, avoid `pull_request_target`, and leave out secrets, installs and project build steps.
 

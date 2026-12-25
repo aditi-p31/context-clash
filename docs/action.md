@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - id: clash
-        uses: aditi-p31/context-clash@v0.5.1
+        uses: aditi-p31/context-clash@v0.6.0
         with:
           agents: all
           fail-on: never
@@ -76,7 +76,7 @@ After you have reviewed the first results, change the existing `fail-on` line in
 
 - Keep `on: pull_request`. Do not use `pull_request_target`, and give this job no secrets.
 - Do not use `uses: ./`. It would run code from the pull request.
-- Want a fixed version? Replace `v0.5.1` with the full commit of the [tag](https://github.com/aditi-p31/context-clash/tree/v0.5.1).
+- Want a fixed version? Replace `v0.6.0` with the full commit of the [tag](https://github.com/aditi-p31/context-clash/tree/v0.6.0).
 - Everyone who can see the workflow run can see the file names. If they are private, use the [pre-commit hook](install.md#optional-pre-commit-hook), which prints only counts.
 
 **More:** [all outputs, examples and what the job can reveal](action-details.md)

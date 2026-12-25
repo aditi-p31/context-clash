@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import clash_agents
+import clash_files
 import clash_sarif
 import context_clash_review as review
 import review_packet
@@ -48,6 +49,9 @@ def _parser():
                        help="create a new GitLab Code Quality .json file without guide text")
     group.add_argument("--path-prefix", metavar="FOLDER", action=Once,
                        help="place of the scanned folder in the repository, for the paths in both files")
+    group.add_argument("--missing-files", action="store_true",
+                       help="only list files that a guide names but the project does not have. One guide is enough. "
+                            "Skills, agents and commands of the project are read too")
     group.add_argument("--counts-only", action="store_true",
                        help="print status and counts, with no path and no guide text")
     return parser
@@ -99,6 +103,11 @@ def _recording(selected, counts_only, check=lambda root: None):
         if not options.get("explicit") and (selected or any(map(clash_agents.is_new, documents))):
             report["agents"] = {"selected": list(selected) or None, "guides":
                                 clash_agents.guide_agents(documents, selected)}
+        if options.get("root") is not None and options.get("edits") is None:
+            # Say nothing new about a project without such a path.
+            missing = clash_files.look_up(options["root"], documents, only=options.get("changes"))
+            if missing:
+                report["missing_files"] = missing
         seen["report"] = report
         return report
 
@@ -115,6 +124,9 @@ def _recording(selected, counts_only, check=lambda root: None):
             result["Guides by agent"] = "; ".join(
                 clash_agents.describe(report["agents"]["guides"])) or clash_agents.NO_GUIDE
         links = [note["path"] for note in report.get("coverage_notes", ()) if note["kind"] == "agent-link-skipped"]
+        if report.get("missing_files") and not state["text"]:
+            result["Files that a guide names but the project does not have"] = "; ".join(
+                " ".join(clash_files.describe(item)) for item in report["missing_files"])
         if links and not state["text"]:
             result["Links that were not followed"] = ", ".join(links)
         away = [note["path"] for note in report.get("coverage_notes", ())
@@ -139,7 +151,8 @@ def _recording(selected, counts_only, check=lambda root: None):
         state["text"] = True
         if "candidates" in report:
             report = dict(report, candidates=with_agents(report["candidates"]))
-        return known["print_text"](report)
+        known["print_text"](report)
+        clash_files.print_section(report.get("missing_files"), review.printable)
 
     _active.append(True)
     try:
@@ -152,6 +165,39 @@ def _recording(selected, counts_only, check=lambda root: None):
             setattr(review, name, value)
         review_packet.write_packet = known_packet
         _active.pop()
+
+
+def _missing_files(selected, rest):
+    """Look only for files that are gone. Return 1 with --fail-on any if there is one."""
+    parser = argparse.ArgumentParser(prog="context-clash --missing-files", allow_abbrev=False)
+    parser.add_argument("repository", nargs="?", type=Path, default=Path("."))
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument("--fail-on", choices=("never", "any"), default="never")
+    options = parser.parse_args(rest)
+    try:
+        with clash_agents.reading(selected):
+            documents, skipped = review.load_project(options.repository)
+        listing = clash_files.project_listing(options.repository)
+        if not selected:
+            more, unread = clash_files.more_guides(options.repository, listing, documents)
+            documents.update(more)
+            skipped = skipped + unread
+        found = clash_files.missing_files(documents, listing)
+    except (ValueError, OSError) as error:
+        parser.error(review.printable(review._reason(error)))
+    if options.format == "json":
+        print(json.dumps({"version": review.VERSION, "files": sorted(documents), "missing_files": found,
+                          "skipped": skipped}, indent=2))
+    else:
+        print(f"Context Clash {review.VERSION}. Guides read: {len(documents)}.")
+        clash_files.print_section(found, review.printable)
+        if not found:
+            print("No missing file was found. Paths that may be examples or new files are left out.")
+        for entry in skipped:
+            print(f"Skipped {review.printable(entry['path'])}: {review.printable(entry['reason'])}", file=sys.stderr)
+    if skipped or not documents:
+        return 2
+    return int(options.fail_on == "any" and bool(found))
 
 
 def run(argv=None):
@@ -186,6 +232,11 @@ def run(argv=None):
             selected = named = clash_agents.parse_agents(args.agents)
             if _names(rest, "--pair", "--setup-semantic"):
                 raise ValueError("--agents needs a project. It cannot be used with --pair or --setup-semantic.")
+        if args.missing_files:
+            if args.sarif or args.gitlab or args.path_prefix or args.counts_only or args.sarif_include_text:
+                raise ValueError("--missing-files writes text or JSON. Use it with a folder, --agents, --format "
+                                 "and --fail-on any.")
+            return _missing_files(selected, rest)
         prefix = clash_sarif.check_prefix(args.path_prefix or "")
         exports = [item for item in ((args.sarif, ".sarif"), (args.gitlab, ".json")) if item[0] is not None]
         if exports and _names(rest, "--changed-since", "--review-since", "--related-since"):

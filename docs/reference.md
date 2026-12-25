@@ -7,7 +7,7 @@ Every option, rule and limit. New here? Start with the [front page](../README.md
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
 - **Check a package change.** Switch between **Missing**, **Alias** and **Hook** in the browser. Then [replay the three cases offline](action-details.md#replay-a-package-change-offline) to see which checks would block a pull request. The [original interactive example](https://aditi-p31.github.io/context-clash/demo.html) shows the two guides together.
-- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.5.2.dev1/context-clash-demo.html).
+- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.6.0/context-clash-demo.html).
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
 - **Add it to a team workflow** with the [GitHub Action](action.md) or [pre-commit hook](install.md#optional-pre-commit-hook). Both are advisory by default. The hook reports counts and status. Action summaries can reveal relative paths. Run the full CLI privately because it can print guide text.
@@ -21,7 +21,7 @@ In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independen
 
 ## Review a repository
 
-Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.5.1/downloads/v0.5.1/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
+Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.6.0/downloads/v0.6.0/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
 
 **Use a private terminal.** Even with `--html`, the CLI prints evidence lines to standard output. Skipped paths can appear on standard error.
 
@@ -75,6 +75,35 @@ The [example report](https://aditi-p31.github.io/context-clash/guide-coverage.ht
 
 In JSON, `coverage_notes` contains the advice and `guide_imports` lists imports the checker could trace. An import-only wrapper can be useful even when it has no instructions of its own. These notes stay separate from `candidates` and never fail a conflict check.
 
+### Find files that are gone
+
+**New in 0.6.0.** Guides go stale when a file moves or gets a new name. This check needs only one guide:
+
+```sh
+context-clash . --missing-files
+```
+
+```
+AGENTS.md:12  scripts/builds.sh  (also line 40)
+  Did you mean scripts/build.sh?
+```
+
+It reads the guides of all supported agents and the Markdown files in the `skills`, `agents`, `commands` and `prompts` folders of `.claude`, `.github`, `.agents`, `.cursor`, `.codex` and `.gemini`. Add `--fail-on any` to end with exit code 1 if it finds something, `--format json` to read the list as data, or `--agents claude` to check only the guides of one agent. A normal scan shows the list for the guides it compares. That never changes its exit code. The hook, the Action and the SARIF and GitLab files leave the list out.
+
+A path is reported only if the project has the folder it points into, or if a link leads to it. These stay quiet, so a stale path in such a line is missed:
+
+- lines about creating, copying, saving or removing a file, and lines with “example”, “such as” or “if it exists”
+- lines that forbid something or say where new files go, such as “never commit” or “put new helpers in”
+- placeholders such as `path/to/file.py` or `src/<name>.ts`
+- build output, `.env` files and files that Git ignores
+- files of another repository, a submodule or a linked folder
+- names without a folder, unless they are links
+- test files passed to a command
+
+**How often is it right?** We ran it on the file lists of 85 public projects from 24 December 2026, and compared each report with the history of the project. It named 30 paths. For 28 of them the file had moved, was deleted or had never been there. The other two were a sample file in a command and a file that the guide asks you to create. We did not count what it misses.
+
+In a Git checkout, the check asks Git for the file list and the ignore rules. Use it only in a checkout you trust.
+
 ### Look up a line or compare meaning
 
 Suppose one guide tells a developer to keep closed accounts for recovery. Another says to erase the account record on confirmation. [See the comparison](../downloads/v0.4.0/semantic-review.html) or [open a line lookup](../downloads/v0.4.0/line-lookup.html) from the [example project](../examples/semantic).
@@ -89,7 +118,7 @@ For a wider review, omit `--focus`. The checker runs the rules and adds possible
 python3.12 -m venv .venv-semantic
 .venv-semantic/bin/python -m pip install -r requirements-semantic.txt
 PY=.venv-semantic/bin/python
-APP=downloads/v0.5.1/context-clash-review.pyz
+APP=downloads/v0.6.0/context-clash-review.pyz
 MODELS="$HOME/.context-clash-models"
 "$PY" -I "$APP" --setup-semantic "$MODELS"
 ```
@@ -146,7 +175,7 @@ In [change-review](../examples/change-review), the two root guides disagree on t
 
 ### What the checker reads
 
-Discovery covers nested `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.claude/CLAUDE.md`, `.gemini/GEMINI.md`, `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, `.cursor/rules/**/*.mdc` and `.claude/rules/**/*.md`. Parent and child guides can overlap even when written for the same tool. The scanner skips sibling trees, common dependency and build folders, unrelated hidden folders and symbolic links. Explicit `--pair` bypasses directory and file selector filtering and skips package lookup.
+Discovery covers nested `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.claude/CLAUDE.md`, `.gemini/GEMINI.md`, `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, `.cursor/rules/**/*.mdc` and `.claude/rules/**/*.md`. Parent and child guides can overlap even when written for the same tool. The scanner skips sibling trees, common dependency and build folders, unrelated hidden folders and symbolic links. A guide that links to another guide of the same or a higher folder, such as `CLAUDE.md` to `AGENTS.md`, is read once under the name of the real file. Explicit `--pair` bypasses directory and file selector filtering and skips package lookup.
 
 The reader uses simple `globs`, `paths` and `applyTo` selectors, headings, Markdown tables, lists, shell blocks and some directory, platform and task qualifiers. Complex selectors remain uncertain. It cannot reproduce every client’s precedence, imports or exception handling. For JavaScript aliases it compares literal script definitions in a common package directory. Dynamic behavior and wrapper scripts still need inspection.
 
@@ -164,7 +193,7 @@ Both point to `apps/web/package.json`. Simple relative directory changes accumul
 
 ### Script commands and package manager policies
 
-The [0.5.2.dev1 standalone preview](../downloads/v0.5.2.dev1/context-clash-review.pyz) flags a guide that says “Package manager: pnpm only” alongside a checklist such as “Run `yarn lint`”. The `script-manager` finding is advisory. Verify the intended directory and its `package.json` before changing the command. A mobile app and the project root can both define `test` with different behavior.
+**New in 0.6.0.** The checker flags a guide that says “Package manager: pnpm only” alongside a checklist such as “Run `yarn lint`”. The `script-manager` finding is advisory. Verify the intended directory and its `package.json` before changing the command. A mobile app and the project root can both define `test` with different behavior.
 
 This check compares explicit requirements for npm, pnpm, Yarn or Bun against literal `run` commands and common shortcuts such as `yarn test` and `yarn lint`. Use a package-manager label, project-wide rule or explicit instruction about scripts. The guides must share a root and resolve to the same directory. A preference or a rule limited to installs does not establish which runner a script needs. Check exceptions, custom shortcuts, workspace flags and dynamic paths manually.
 

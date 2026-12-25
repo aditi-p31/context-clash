@@ -1,6 +1,6 @@
 ---
 name: find-conflicting-agent-rules
-description: "Find contradictions between the guide files that coding agents read, with the Context Clash command line tool: AGENTS.md, CLAUDE.md, GEMINI.md, GitHub Copilot instructions, Cursor rules and the rule files of 30 agents such as Cline, Kiro and Roo Code. Use when the user asks if these files agree, are in sync or contradict each other; when agents behave differently in the same project or use the wrong package manager, test command or branch; after a guide file was added or edited; or when a pull request or CI job should catch such conflicts. Works offline. Not for writing a guide from nothing, and not for conflicts in Git merges or package versions."
+description: "Find contradictions between the guide files that coding agents read, with the Context Clash command line tool: AGENTS.md, CLAUDE.md, GEMINI.md, GitHub Copilot instructions, Cursor rules and the rule files of 30 agents such as Cline, Kiro and Roo Code. Use when the user asks if these files agree, are in sync or contradict each other; when a guide may name files that moved or no longer exist; when agents behave differently in the same project or use the wrong package manager, test command or branch; after a guide file was added or edited; or when a pull request or CI job should catch such conflicts. Works offline. Not for writing a guide from nothing, and not for conflicts in Git merges or package versions."
 license: MIT
 compatibility: "Needs Python 3.8 or newer and a shell."
 metadata:
@@ -37,6 +37,7 @@ Run it in the top folder of the project. The plain scan checks all supported gui
 | the names of the agents it knows | `context-clash --list-agents` |
 | two files compared | `context-clash --pair AGENTS.md docs/rules.md` |
 | only what changed since a branch | `context-clash . --changed-since main` |
+| files that a guide names but that are gone (from 0.6.0) | `context-clash . --missing-files` |
 | a page to click through | `context-clash . --html review.html` |
 | a build that fails on a clear conflict | `context-clash . --fail-on strong` |
 | alerts in GitHub code scanning | `context-clash . --sarif clash.sarif` |
@@ -63,6 +64,7 @@ For each finding, follow the line that begins with `Check:` and look at the proj
 - package manager: the `packageManager` field and the lock file
 - script or command: the `scripts` in `package.json`, or the build file
 - branch or version: the Git branches, or the version file
+- a file that is gone: look at the suggested name, and at `git log --diff-filter=DR --name-status` for where it went
 - "always" against "never" for the same command: the project files show only that the command exists. Ask the user which rule they want.
 
 Do not run a command only because a guide names it.

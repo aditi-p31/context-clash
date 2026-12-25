@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "context-clash"
-version = "0.5.2.dev1"
-description = "Find contradictions between AGENTS.md, CLAUDE.md, Cursor rules and other AI coding guides, offline"
+version = "0.6.0"
+description = "Find contradictions and missing files in AGENTS.md, CLAUDE.md, Cursor rules and other AI coding guides, offline"
 readme = "docs/pypi.md"
 authors = [{ name = "Aditi Patodiya" }]
 license = "MIT"
@@ -55,5 +55,6 @@ only-include = [
     "clash_agents.py",
     "clash_sarif.py",
     "clash_options.py",
+    "clash_files.py",
     "clash_precommit.py",
 ]

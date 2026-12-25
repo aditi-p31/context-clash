@@ -51,7 +51,7 @@ Each of these options can be given once. The name `package.json` is refused for 
 
 **Use a gate only in repositories with at least two guides.** With fewer guides there is no pair to compare. The command then returns 2, and the Action returns 2 if `fail-on` is `strong` or `any`.
 
-**A `CLAUDE.md` that is a symbolic link makes the scan incomplete.** The command returns 2, the Action writes no SARIF file, and the GitLab job below removes its file. A `CLAUDE.md` that is a normal file with the line `@AGENTS.md` avoids this. The [Claude Code page](https://code.claude.com/docs/en/memory.md), read on 2026-12-22, says that Claude Code then includes `AGENTS.md` through this import.
+**A `CLAUDE.md` that links to `AGENTS.md` is fine.** The scan reads the text once, under the name of the real file. A link to a file that the scan does not read, or to a guide of a subfolder, makes the scan incomplete. The command then returns 2, the Action writes no SARIF file, and the GitLab job below removes its file. A normal `CLAUDE.md` with the line `@AGENTS.md` works as well. The [Claude Code page](https://code.claude.com/docs/en/memory.md), read on 2026-12-22, says that Claude Code then includes `AGENTS.md` through this import.
 
 ## Which agents a file covers
 
@@ -105,7 +105,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: aditi-p31/context-clash@v0.5.1
+      - uses: aditi-p31/context-clash@v0.6.0
         with:
           fail-on: strong
           agents: all
@@ -141,7 +141,7 @@ This job was not run on GitLab. Its command line was run locally on synthetic pr
 context-clash:
   image: python:3.12-slim
   script:
-    - python3 -m pip install context-clash==0.5.1
+    - python3 -m pip install context-clash==0.6.0
     - context-clash . --gitlab context-clash.json --counts-only --fail-on strong || { code=$?; [ $code -eq 1 ] || rm -f context-clash.json; exit $code; }
   artifacts:
     when: always

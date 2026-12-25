@@ -1286,6 +1286,9 @@ def _load(root, selected):
             break
     if full and listed:
         return {}, [{"path": ".", "reason": full}]
+    # The same holds for a CLAUDE.md that links to an AGENTS.md above it or beside it.
+    skipped = [entry for entry in skipped if entry["reason"] != "symbolic links are skipped"
+               or not _same_guide(root, entry["path"], result, selected)]
     if full:
         # The new files must not hide the guides that were readable before.
         skipped = [entry for entry in skipped if _KNOWN_POLICY_PATH(entry["path"]) or not is_new(entry["path"])]
@@ -1300,6 +1303,15 @@ def _load(root, selected):
                     for path, mode, alias in found.passed if _holds_unread(root, path, mode, result, selected, alias)]
     result.elsewhere = sorted(found.elsewhere)
     return result, sorted(skipped, key=lambda entry: entry["path"])
+
+
+def _same_guide(root, link, documents, selected):
+    """Say whether a linked guide was read under its own name, for at least the same folder."""
+    base, target = os.path.realpath(str(root)), os.path.realpath(os.path.join(str(root), link))
+    if not os.path.isfile(target) or _holds_unread(root, link, "", documents, selected):
+        return False
+    home = os.path.dirname(target)
+    return os.path.commonpath([home, os.path.realpath(os.path.dirname(os.path.join(str(root), link)))]) == home
 
 
 def _deleted_files(root, base):

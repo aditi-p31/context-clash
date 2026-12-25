@@ -48,7 +48,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(*(hashlib.sha256(path.read_bytes()).digest() for path in packages))
             with ZipFile(packages[0]) as archive:
                 self.assertEqual(set(archive.namelist()), {
-                    "__main__.py", "LICENSE", "context_clash_review.py", "clash_agents.py", "clash_sarif.py", "clash_options.py",
+                    "__main__.py", "LICENSE", "context_clash_review.py", "clash_agents.py", "clash_sarif.py", "clash_options.py", "clash_files.py",
                     "review_packet.py",
                     "clash_commands.py", "clash_inputs.py", "clash_markdown.py",
                     "clash_generated.py", "clash_loading.py",

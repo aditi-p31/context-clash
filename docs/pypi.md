@@ -20,6 +20,8 @@ You see both lines together:
 
 With uv you need no install: `uvx context-clash .` Or [try it in your browser](https://huggingface.co/spaces/aditiPatodiya/context-clash).
 
+**Only one guide?** `context-clash . --missing-files` lists files that a guide or skill names but your project does not have, with the likely right name.
+
 ## Use it where you need it
 
 | You want to | Do this |
