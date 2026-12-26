@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: aditi-p31/context-clash@v0.6.0
+      - uses: aditi-p31/context-clash@v0.7.0
         with:
           agents: all
           sarif-file: context-clash.sarif

@@ -7,7 +7,7 @@ Every option, rule and limit. New here? Start with the [front page](../README.md
 `AGENTS.md` says to run `npm run test:ui`. `CLAUDE.md` says `npm run ui-test`. Did a guide go stale, or do both commands work? Context Clash compares coding-agent instructions offline, links to the source lines and checks local package scripts for aliases.
 
 - **Check a package change.** Switch between **Missing**, **Alias** and **Hook** in the browser. Then [replay the three cases offline](action-details.md#replay-a-package-change-offline) to see which checks would block a pull request. The [original interactive example](https://aditi-p31.github.io/context-clash/demo.html) shows the two guides together.
-- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.6.0/context-clash-demo.html).
+- **Review a project** with [`context-clash .`](install.md) or [download an example report](../downloads/v0.7.0/context-clash-demo.html).
 - **Check which guides load.** [See a Next.js example](https://aditi-p31.github.io/context-clash/guide-coverage.html) with zero conflict candidates and three useful notes.
 - **Review an edit** with [`--review-since HEAD`](#review-your-changes). Check possible conflicts first, then see which other instructions might need updating.
 - **Add it to a team workflow** with the [GitHub Action](action.md) or [pre-commit hook](install.md#optional-pre-commit-hook). Both are advisory by default. The hook reports counts and status. Action summaries can reveal relative paths. Run the full CLI privately because it can print guide text.
@@ -21,7 +21,7 @@ In the [SAC 2027 study](https://arxiv.org/abs/2612.00485), two people independen
 
 ## Review a repository
 
-Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.6.0/downloads/v0.6.0/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
+Download [context-clash-review.pyz](https://github.com/aditi-p31/context-clash/raw/refs/tags/v0.7.0/downloads/v0.7.0/context-clash-review.pyz) and run it with Python 3.8 or later. The default checker uses the standard library and works offline. It never runs commands from the guides or package scripts.
 
 **Use a private terminal.** Even with `--html`, the CLI prints evidence lines to standard output. Skipped paths can appear on standard error.
 
@@ -117,11 +117,11 @@ In a Git checkout, the check asks Git for the file list and the ignore rules. Us
 
 ### Will the full Codex guide fit in a subdirectory?
 
-**Preview in 0.7.0.dev1.** Use this checkout or the [preview checker](../downloads/v0.7.0.dev1/context-clash-review.pyz). The stable 0.6.0 release predates this option. Run the budget estimate and `--missing-files` separately. From the checkout, point the checker at a local repository and give the directory where a contributor starts Codex.
+**New in 0.7.0.** Use the installed command or the [standalone checker](../downloads/v0.7.0/context-clash-review.pyz). Run the budget estimate and `--missing-files` separately. Point the checker at a local repository and give the directory where a contributor starts Codex.
 
 ```sh
-python3 clash_options.py /path/to/repo --codex-budget packages/server
-python3 clash_options.py /path/to/repo --codex-budget packages/server --format json --fail-on any
+context-clash /path/to/repo --codex-budget packages/server
+context-clash /path/to/repo --codex-budget packages/server --format json --fail-on any
 ```
 
 Use `.` to check the root alone. For pull requests, check the proposed merge as well as the author’s branch. A parent guide can grow enough to push the last instructions in a child guide past the limit.
@@ -146,7 +146,7 @@ For a wider review, omit `--focus`. The checker runs the rules and adds possible
 python3.12 -m venv .venv-semantic
 .venv-semantic/bin/python -m pip install -r requirements-semantic.txt
 PY=.venv-semantic/bin/python
-APP=downloads/v0.6.0/context-clash-review.pyz
+APP=downloads/v0.7.0/context-clash-review.pyz
 MODELS="$HOME/.context-clash-models"
 "$PY" -I "$APP" --setup-semantic "$MODELS"
 ```

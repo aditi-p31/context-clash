@@ -1,6 +1,6 @@
 # Context Clash changes
 
-## 0.7.0.dev1 (preview)
+## 0.7.0
 
 - Estimate whether Codex can read the full chain of project guides for a [chosen directory](docs/reference.md#will-the-full-codex-guide-fit-in-a-subdirectory). Use `--codex-budget DIR` separately from `--missing-files`.
 - Point out repeated marked sections when a Claude guide imports the same rules. Flag direct version requirements that conflict with a strict upper limit.
@@ -8,7 +8,7 @@
 - Reject repeated comparison targets and conflicting failure thresholds so a later option cannot silently cancel an earlier check.
 - [Score another checker on 64 paired guide edits](benchmarks/score-edits.md) from the source checkout.
 
-Try the [preview checker](downloads/v0.7.0.dev1/context-clash-review.pyz) or [open its example report](downloads/v0.7.0.dev1/context-clash-demo.html). The stable release remains 0.6.0.
+Install with `pip install -U context-clash`, try the [standalone checker](downloads/v0.7.0/context-clash-review.pyz) or [open its example report](downloads/v0.7.0/context-clash-demo.html).
 
 ## 0.6.0
 

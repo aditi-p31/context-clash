@@ -41,6 +41,7 @@ AGENTS.md:12  scripts/builds.sh
 
 | You want to | Do this |
 |---|---|
+| Check if the project guides fit in a subdirectory | [`context-clash . --codex-budget src`](docs/reference.md#will-the-full-codex-guide-fit-in-a-subdirectory) |
 | Get a report you can click through | add `--html review.html` |
 | Ask your coding agent to find and fix it | [install the skill](docs/agent-skill.md) |
 | Check every pull request | use the [GitHub Action](docs/action.md) |

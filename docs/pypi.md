@@ -26,6 +26,7 @@ With uv you need no install: `uvx context-clash .` Or [try it in your browser](h
 
 | You want to | Do this |
 |---|---|
+| Check if the project guides fit in a subdirectory | [`context-clash . --codex-budget src`](https://github.com/aditi-p31/context-clash/blob/main/docs/reference.md#will-the-full-codex-guide-fit-in-a-subdirectory) |
 | Get a report you can click through | add `--html review.html` |
 | Check only the agents you use | add [`--agents cline,codex`](https://github.com/aditi-p31/context-clash/blob/main/docs/agent-files.md) |
 | Check every pull request | use the [GitHub Action](https://github.com/aditi-p31/context-clash/blob/main/docs/action.md) |

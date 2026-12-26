@@ -105,7 +105,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: aditi-p31/context-clash@v0.6.0
+      - uses: aditi-p31/context-clash@v0.7.0
         with:
           fail-on: strong
           agents: all
@@ -141,7 +141,7 @@ This job was not run on GitLab. Its command line was run locally on synthetic pr
 context-clash:
   image: python:3.12-slim
   script:
-    - python3 -m pip install context-clash==0.6.0
+    - python3 -m pip install context-clash==0.7.0
     - context-clash . --gitlab context-clash.json --counts-only --fail-on strong || { code=$?; [ $code -eq 1 ] || rm -f context-clash.json; exit $code; }
   artifacts:
     when: always

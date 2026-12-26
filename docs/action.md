@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - id: clash
-        uses: aditi-p31/context-clash@v0.6.0
+        uses: aditi-p31/context-clash@v0.7.0
         with:
           agents: all
           fail-on: never
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: pip install context-clash==0.6.0
+      - run: pip install context-clash==0.7.0
       - run: context-clash . --missing-files --fail-on any
 ```
 
@@ -103,7 +103,7 @@ This project [runs the same check](https://github.com/aditi-p31/context-clash/ac
 
 - Keep `on: pull_request`. Do not use `pull_request_target`, and give this job no secrets.
 - Do not use `uses: ./`. It would run code from the pull request.
-- Want a fixed version? Replace `v0.6.0` with the full commit of the [tag](https://github.com/aditi-p31/context-clash/tree/v0.6.0).
+- Want a fixed version? Replace `v0.7.0` with the full commit of the [tag](https://github.com/aditi-p31/context-clash/tree/v0.7.0).
 - Everyone who can see the workflow run can see the file names. If they are private, use the [pre-commit hook](install.md#optional-pre-commit-hook), which prints only counts.
 
 **More:** [all outputs, examples and what the job can reveal](action-details.md)

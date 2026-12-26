@@ -14,7 +14,7 @@ Both examples run in temporary directories without GitHub access.
 - The first removes a package script alias while leaving all four guides untouched. The summary flags two UI test commands. A pre-existing Node.js disagreement and two unchanged coverage notes stay hidden.
 - The second keeps a Linux command example and adds a Windows requirement for the same command. The other guide already prohibits both. Expect one new strong finding at `AGENTS.md:6` and `CLAUDE.md:4`. The Linux example stays hidden.
 
-**Try an advisory comparison.** Save this example in your downstream project's `.github/workflows/context-clash.yml`. For an immutable pin, replace `v0.6.0` with the verified full commit SHA of the [release tag](https://github.com/aditi-p31/context-clash/tree/v0.6.0). The example checks all supported agents in both snapshots.
+**Try an advisory comparison.** Save this example in your downstream project's `.github/workflows/context-clash.yml`. For an immutable pin, replace `v0.7.0` with the verified full commit SHA of the [release tag](https://github.com/aditi-p31/context-clash/tree/v0.7.0). The example checks all supported agents in both snapshots.
 
 ```yaml
 name: Review agent instruction changes
@@ -60,7 +60,7 @@ jobs:
 
       - name: Compare the two checkouts
         id: clash
-        uses: aditi-p31/context-clash@v0.6.0
+        uses: aditi-p31/context-clash@v0.7.0
         with:
           agents: all
           base-path: base
